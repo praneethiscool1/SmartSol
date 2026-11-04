@@ -84,6 +84,65 @@ class DetectedGaitCycle {
       );
 }
 
+/// Gait phase breakdown helpers derived from the rearfoot-trigger timing
+/// already stored in [DetectedGaitCycle].
+///
+/// These are engineering estimates from a single insole with 8 normalized
+/// zones. They are **not** clinically measured gait phases from optical
+/// motion capture or an instrumented treadmill.
+extension GaitPhaseBreakdown on DetectedGaitCycle {
+  /// Whether the cycle has internally consistent timing
+  /// (start <= peak <= end and non-zero stance duration).
+  bool get isValid =>
+      startOffsetMs <= peakOffsetMs &&
+      peakOffsetMs <= endOffsetMs &&
+      estimatedStanceDurationMs > 0;
+
+  /// Loading duration clamped to non-negative.
+  int get loadingDurationMs =>
+      (peakOffsetMs - startOffsetMs).clamp(0, estimatedStanceDurationMs.abs());
+
+  /// Unloading duration clamped to non-negative.
+  int get unloadingDurationMs =>
+      (endOffsetMs - peakOffsetMs).clamp(0, estimatedStanceDurationMs.abs());
+
+  /// Estimated mid-stance / flat-foot duration: the stance time remaining
+  /// after subtracting loading and unloading phases. For the current
+  /// rearfoot-trigger detection this is typically zero because peak is a
+  /// single point in time, but it is included for completeness and will
+  /// become useful if the cycle detector is later refined to identify
+  /// separate mid-stance events.
+  int get midStanceDurationMs {
+    final stance = estimatedStanceDurationMs;
+    if (stance <= 0) return 0;
+    final remaining = stance - loadingDurationMs - unloadingDurationMs;
+    return remaining.clamp(0, stance);
+  }
+
+  /// Loading phase as a percentage of total stance (0.0–100.0).
+  /// Returns 0.0 for invalid cycles.
+  double get loadingPercent {
+    final stance = estimatedStanceDurationMs;
+    if (stance <= 0) return 0.0;
+    return (loadingDurationMs / stance * 100).clamp(0.0, 100.0);
+  }
+
+  /// Unloading phase as a percentage of total stance (0.0–100.0).
+  /// Returns 0.0 for invalid cycles.
+  double get unloadingPercent {
+    final stance = estimatedStanceDurationMs;
+    if (stance <= 0) return 0.0;
+    return (unloadingDurationMs / stance * 100).clamp(0.0, 100.0);
+  }
+
+  /// Mid-stance as a percentage of total stance (0.0–100.0).
+  double get midStancePercent {
+    final stance = estimatedStanceDurationMs;
+    if (stance <= 0) return 0.0;
+    return (midStanceDurationMs / stance * 100).clamp(0.0, 100.0);
+  }
+}
+
 /// Non-clinical, single-insole gait-pattern estimates produced locally.
 class GaitAnalysis {
   const GaitAnalysis({
