@@ -1,0 +1,83 @@
+import asyncio
+
+import httpx
+
+from backend.app.main import app
+
+
+def _request(method: str, path: str, **kwargs: object) -> httpx.Response:
+    async def send() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://smartsol.test",
+        ) as client:
+            return await client.request(method, path, **kwargs)
+
+    return asyncio.run(send())
+
+
+def _payload(*, consent: bool = True, source: str = "simulated") -> dict:
+    zones = [
+        "heel_medial", "heel_lateral", "midfoot_lateral", "mth1",
+        "mth2_3", "mth5", "big_toe", "toes_2_4",
+    ]
+    return {
+        "schema_version": "smartsol.session-summary.v1",
+        "consent_to_transmit": consent,
+        "data_source": source,
+        "pressure_unit_status": "normalized_load_index",
+        "session_duration_seconds": 8.5,
+        "zone_summaries": [
+            {"zone": zone, "average_load_index": 20, "minimum_load_index": 2, "maximum_load_index": 70}
+            for zone in zones
+        ],
+        "regional_load_indices": {"Rearfoot": 20, "Midfoot": 15, "Forefoot": 25},
+        "data_quality_flags": ["Simulated normalized indices only"],
+        "gait_metrics": {"detected_cycle_count": 6, "estimated_cadence_spm": 110},
+    }
+
+
+def test_health() -> None:
+    response = _request("GET", "/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_simulated_analysis_is_explicitly_a_demonstration() -> None:
+    response = _request("POST", "/api/v1/analyze-session", json=_payload())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["assessment_status"] == "demonstration_only"
+    assert body["model_status"] == "no_trained_model"
+    assert any("Simulated data" in item for item in body["limitations"])
+
+
+def test_analysis_requires_consent() -> None:
+    response = _request("POST", "/api/v1/analyze-session", json=_payload(consent=False))
+    assert response.status_code == 403
+
+
+def test_analysis_rejects_incomplete_zone_mapping() -> None:
+    payload = _payload()
+    payload["zone_summaries"] = payload["zone_summaries"][:-1]
+    response = _request("POST", "/api/v1/analyze-session", json=payload)
+    assert response.status_code == 422
+
+
+def test_analysis_rejects_an_unestablished_baseline() -> None:
+    payload = _payload()
+    payload["baseline_comparison"] = {
+        "baseline_session_count": 1,
+        "mean_load_percent_difference": 5,
+        "mean_load_z_score": 0.3,
+        "persistent_deviation_candidate": False,
+    }
+    response = _request("POST", "/api/v1/analyze-session", json=payload)
+    assert response.status_code == 422
+
+
+def test_model_status_never_claims_a_trained_model() -> None:
+    response = _request("GET", "/api/v1/models/status")
+    assert response.status_code == 200
+    assert response.json()["trained_model_available"] is False

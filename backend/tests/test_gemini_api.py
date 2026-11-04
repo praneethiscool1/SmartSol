@@ -1,0 +1,129 @@
+import asyncio
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from backend.app.api import routes
+from backend.app.core.config import Settings
+from backend.app.main import app
+from backend.app.services.gemini_service import GeminiService
+from backend.tests.test_api import _payload
+
+
+def _request(method: str, path: str, **kwargs: object) -> httpx.Response:
+    async def send() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://smartsol.test") as client:
+            return await client.request(method, path, **kwargs)
+
+    return asyncio.run(send())
+
+
+def _draft() -> dict[str, object]:
+    return {
+        "report_title": "Simulated session explanation",
+        "session_summary": "This is a simulated educational demonstration.",
+        "key_observations": ["Eight normalized zones were supplied."],
+        "baseline_explanation": "No personal baseline is available yet.",
+        "metric_explanations": ["The values are normalized load indices."],
+        "data_quality_explanation": "Simulated data are not physical measurements.",
+        "safe_next_steps": ["Use repeated, consistent demonstrations."],
+        "professional_assessment_guidance": "Discuss persistent symptoms with a qualified clinician.",
+        "limitations": ["No trained ML model is used."],
+        "is_demo": True,
+    }
+
+
+class _FakeInteractions:
+    def __init__(self, output: str | Exception) -> None:
+        self._output = output
+        self.calls: list[dict[str, object]] = []
+
+    def create(self, **kwargs: object) -> SimpleNamespace:
+        self.calls.append(kwargs)
+        if isinstance(self._output, Exception):
+            raise self._output
+        return SimpleNamespace(output_text=self._output)
+
+
+class _FakeClient:
+    def __init__(self, output: str | Exception) -> None:
+        self.interactions = _FakeInteractions(output)
+
+
+def _service(output: str | Exception, *, key: str | None = "test-key") -> GeminiService:
+    config = Settings(
+        gemini_api_key=key,
+        gemini_model="gemini-3.6-flash",
+        gemini_max_requests_per_minute=5,
+    )
+    return GeminiService(config, client_factory=lambda **_: _FakeClient(output))
+
+
+def _body(*, consent: bool = True) -> dict[str, object]:
+    return {"session_summary": _payload(), "consent_to_cloud_processing": consent}
+
+
+def test_gemini_status_without_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(_draft()), key=None))
+    response = _request("GET", "/api/v1/ai/status")
+    assert response.status_code == 200
+    assert response.json()["configured"] is False
+
+
+def test_gemini_explanation_uses_structured_mock_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(_draft())))
+    response = _request("POST", "/api/v1/ai/explain-session", json=_body())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["provider"] == "google_gemini"
+    assert body["model"] == "gemini-3.6-flash"
+    assert body["generation_status"] == "generated"
+    assert body["source_analysis"]["model_status"] == "no_trained_model"
+
+
+def test_gemini_requires_separate_cloud_consent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(_draft())))
+    response = _request("POST", "/api/v1/ai/explain-session", json=_body(consent=False))
+    assert response.status_code == 403
+
+
+def test_gemini_rejects_physical_data_in_this_phase(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(_draft())))
+    body = _body()
+    body["session_summary"]["data_source"] = "physical_sensor"  # type: ignore[index]
+    response = _request("POST", "/api/v1/ai/explain-session", json=body)
+    assert response.status_code == 403
+
+
+def test_gemini_malformed_response_is_not_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(routes, "gemini_service", _service("not JSON"))
+    response = _request("POST", "/api/v1/ai/explain-session", json=_body())
+    assert response.status_code == 502
+
+
+def test_gemini_timeout_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(routes, "gemini_service", _service(TimeoutError()))
+    response = _request("POST", "/api/v1/ai/explain-session", json=_body())
+    assert response.status_code == 502
+
+
+def test_gemini_quota_error_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:
+    error = RuntimeError("quota")
+    error.status_code = 429  # type: ignore[attr-defined]
+    monkeypatch.setattr(routes, "gemini_service", _service(error))
+    response = _request("POST", "/api/v1/ai/explain-session", json=_body())
+    assert response.status_code == 429
+
+
+def test_gemini_safe_payload_excludes_raw_frames_and_identifiers() -> None:
+    service = _service(json.dumps(_draft()))
+    session = routes.SessionAnalysisRequest.model_validate(_payload())
+    analysis = routes.analysis_service.analyze(session)
+    payload = service._safe_payload(session, analysis)
+    serialized = json.dumps(payload)
+    assert "raw_frame" not in serialized
+    assert "device_id" not in serialized
+    assert "phone" not in serialized

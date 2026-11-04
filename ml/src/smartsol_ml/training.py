@@ -1,0 +1,24 @@
+import pandas as pd
+from sklearn.model_selection import GroupShuffleSplit
+
+
+class DataReadinessError(ValueError):
+    pass
+
+
+def participant_wise_split(
+    features: pd.DataFrame,
+    *,
+    target_column: str,
+    test_size: float = 0.2,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Prepare a leakage-resistant split; it intentionally does not train a model."""
+    if target_column not in features.columns:
+        raise DataReadinessError(f"Missing labelled target column: {target_column}")
+    if (features["source_type"] == "simulated").any():
+        raise DataReadinessError("Simulated sessions must not be used for model training.")
+    if features["participant_id"].nunique() < 2:
+        raise DataReadinessError("Participant-wise evaluation needs at least two participants.")
+    splitter = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=42)
+    train_index, test_index = next(splitter.split(features, groups=features["participant_id"]))
+    return features.iloc[train_index].copy(), features.iloc[test_index].copy()

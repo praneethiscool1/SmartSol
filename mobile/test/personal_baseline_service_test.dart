@@ -1,0 +1,84 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:smartsol_mobile/models/sensor_frame.dart';
+import 'package:smartsol_mobile/models/walking_session.dart';
+import 'package:smartsol_mobile/services/analytics_service.dart';
+import 'package:smartsol_mobile/services/personal_baseline_service.dart';
+import 'package:smartsol_mobile/services/simulated_sensor_data_source.dart';
+
+void main() {
+  test(
+    'requires repeated valid sessions before establishing a demo baseline',
+    () {
+      final sessions = List<WalkingSession>.generate(5, _session);
+      final baseline = const PersonalBaselineService().build(
+        sessions,
+        isSimulated: true,
+      );
+
+      expect(baseline.isEstablished, isTrue);
+      expect(baseline.isSimulatedReference, isTrue);
+      expect(baseline.metrics['Mean load index']?.sessionCount, 5);
+    },
+  );
+
+  test('does not use an isolated short recording in a personal baseline', () {
+    final short = _session(0, frameCount: 10);
+    final baseline = const PersonalBaselineService().build(<WalkingSession>[
+      short,
+    ], isSimulated: true);
+
+    expect(baseline.sessionCount, 0);
+    expect(baseline.isEstablished, isFalse);
+  });
+
+  test('does not compare a session until five valid prior sessions exist', () {
+    final service = const PersonalBaselineService();
+    final candidate = _session(5);
+
+    final notReady = service.compareMeanLoad(
+      candidate,
+      List<WalkingSession>.generate(4, _session),
+    );
+    final established = service.compareMeanLoad(
+      candidate,
+      List<WalkingSession>.generate(5, _session),
+    );
+
+    expect(notReady, isNull);
+    expect(established, isNotNull);
+    expect(established!.baseline.sessionCount, 5);
+  });
+}
+
+WalkingSession _session(int sessionNumber, {int frameCount = 85}) {
+  final source = SimulatedSensorDataSource();
+  final startedAt = DateTime(
+    2026,
+    11,
+    1,
+    10,
+  ).add(Duration(days: sessionNumber));
+  final frames = List<SensorFrame>.generate(frameCount, (index) {
+    final sample = source.frameAt(
+      Duration(milliseconds: index * 100),
+      sequence: index + sessionNumber,
+    );
+    return SensorFrame(
+      timestamp: startedAt.add(Duration(milliseconds: index * 100)),
+      sequence: index,
+      loads: sample.loads,
+    );
+  });
+  return WalkingSession(
+    id: sessionNumber + 1,
+    startedAt: startedAt,
+    endedAt: startedAt.add(Duration(milliseconds: frameCount * 100)),
+    activeDuration: Duration(milliseconds: frameCount * 100),
+    isSimulated: true,
+    frames: frames,
+    metrics: const AnalyticsService().calculate(
+      frames: frames,
+      activeDuration: Duration(milliseconds: frameCount * 100),
+    ),
+  );
+}

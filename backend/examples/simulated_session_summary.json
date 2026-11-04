@@ -1,0 +1,20 @@
+{
+  "schema_version": "smartsol.session-summary.v1",
+  "consent_to_transmit": true,
+  "data_source": "simulated",
+  "pressure_unit_status": "normalized_load_index",
+  "session_duration_seconds": 8.5,
+  "zone_summaries": [
+    {"zone": "heel_medial", "average_load_index": 20, "minimum_load_index": 2, "maximum_load_index": 70},
+    {"zone": "heel_lateral", "average_load_index": 24, "minimum_load_index": 2, "maximum_load_index": 75},
+    {"zone": "midfoot_lateral", "average_load_index": 12, "minimum_load_index": 1, "maximum_load_index": 42},
+    {"zone": "mth1", "average_load_index": 18, "minimum_load_index": 1, "maximum_load_index": 60},
+    {"zone": "mth2_3", "average_load_index": 25, "minimum_load_index": 2, "maximum_load_index": 80},
+    {"zone": "mth5", "average_load_index": 17, "minimum_load_index": 1, "maximum_load_index": 55},
+    {"zone": "big_toe", "average_load_index": 21, "minimum_load_index": 1, "maximum_load_index": 75},
+    {"zone": "toes_2_4", "average_load_index": 15, "minimum_load_index": 1, "maximum_load_index": 50}
+  ],
+  "regional_load_indices": {"Rearfoot": 22, "Midfoot": 12, "Forefoot": 19},
+  "data_quality_flags": ["Simulated normalized indices only — not pressure or diagnosis."],
+  "gait_metrics": {"detected_cycle_count": 6, "estimated_cadence_spm": 110}
+}

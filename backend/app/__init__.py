@@ -1,0 +1,1 @@
+"""SmartSol backend package."""

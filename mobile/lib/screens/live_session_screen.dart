@@ -1,0 +1,256 @@
+import 'package:flutter/material.dart';
+
+import '../controllers/session_controller.dart';
+import '../models/sensor_zone.dart';
+import '../services/backend_gateway.dart';
+import '../utils/formatters.dart';
+import '../widgets/demo_banner.dart';
+import '../widgets/foot_pressure_map.dart';
+import '../widgets/pressure_legend.dart';
+import '../widgets/sensor_reading_card.dart';
+import 'session_summary_screen.dart';
+
+class LiveSessionScreen extends StatefulWidget {
+  const LiveSessionScreen({
+    super.key,
+    required this.controller,
+    required this.backend,
+  });
+
+  final SessionController controller;
+  final BackendGateway backend;
+
+  @override
+  State<LiveSessionScreen> createState() => _LiveSessionScreenState();
+}
+
+class _LiveSessionScreenState extends State<LiveSessionScreen> {
+  var _stopping = false;
+
+  Future<void> _stop() async {
+    if (_stopping) return;
+    setState(() => _stopping = true);
+    final session = await widget.controller.stop();
+    if (!mounted) return;
+    setState(() => _stopping = false);
+    if (session == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The session could not be saved.')),
+      );
+      return;
+    }
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (context) => SessionSummaryScreen(
+          controller: widget.controller,
+          session: session,
+          backend: widget.backend,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, child) {
+        final controller = widget.controller;
+        final frame = controller.currentFrame;
+        final values =
+            frame?.loads ?? List<double>.filled(SensorZone.values.length, 0);
+        return Scaffold(
+          appBar: AppBar(title: const Text('Live pressure map')),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              children: <Widget>[
+                const DemoBanner(compact: true),
+                const SizedBox(height: 16),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _InfoChip(
+                        icon: Icons.timer_outlined,
+                        label: 'Session duration',
+                        value: formatDuration(controller.activeDuration),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _InfoChip(
+                        icon: Icons.sensors_outlined,
+                        label: 'Stream status',
+                        value: controller.phase.name.toUpperCase(),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                    child: Column(
+                      children: <Widget>[
+                        SizedBox(
+                          height: 375,
+                          child: FootPressureMap(frame: frame),
+                        ),
+                        const SizedBox(height: 8),
+                        const PressureLegend(),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Eight measured zones are shown directly; no extra sensor readings are inferred between them.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Sensor readings',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: SensorZone.values.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 2.25,
+                  ),
+                  itemBuilder: (context, index) => SensorReadingCard(
+                    zone: SensorZone.values[index],
+                    value: values[index],
+                  ),
+                ),
+                const SizedBox(height: 22),
+                _SessionControls(
+                  phase: controller.phase,
+                  stopping: _stopping,
+                  onStart: controller.start,
+                  onPause: controller.pause,
+                  onResume: controller.resume,
+                  onStop: _stop,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _InfoChip extends StatelessWidget {
+  const _InfoChip({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(label, style: Theme.of(context).textTheme.labelSmall),
+                Text(
+                  value,
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SessionControls extends StatelessWidget {
+  const _SessionControls({
+    required this.phase,
+    required this.stopping,
+    required this.onStart,
+    required this.onPause,
+    required this.onResume,
+    required this.onStop,
+  });
+
+  final SessionPhase phase;
+  final bool stopping;
+  final Future<void> Function() onStart;
+  final Future<void> Function() onPause;
+  final Future<void> Function() onResume;
+  final Future<void> Function() onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    if (phase == SessionPhase.idle) {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: onStart,
+          icon: const Icon(Icons.play_arrow),
+          label: const Text('Start simulated session'),
+        ),
+      );
+    }
+    if (phase == SessionPhase.saving || stopping) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(12),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: phase == SessionPhase.recording ? onPause : onResume,
+            icon: Icon(
+              phase == SessionPhase.recording ? Icons.pause : Icons.play_arrow,
+            ),
+            label: Text(phase == SessionPhase.recording ? 'Pause' : 'Resume'),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: onStop,
+            icon: const Icon(Icons.stop),
+            label: const Text('Stop & save'),
+          ),
+        ),
+      ],
+    );
+  }
+}
