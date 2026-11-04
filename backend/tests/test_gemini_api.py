@@ -107,7 +107,7 @@ def test_gemini_malformed_response_is_not_forwarded(monkeypatch: pytest.MonkeyPa
 def test_gemini_timeout_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(routes, "gemini_service", _service(TimeoutError()))
     response = _request("POST", "/api/v1/ai/explain-session", json=_body())
-    assert response.status_code == 502
+    assert response.status_code == 504
 
 
 def test_gemini_quota_error_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:

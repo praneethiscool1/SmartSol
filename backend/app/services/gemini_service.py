@@ -8,7 +8,13 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
+import httpx
 from google import genai
+
+try:
+    from google.genai._gaos.lib.compat_errors import APITimeoutError
+except ImportError:
+    APITimeoutError = ()  # type: ignore[assignment, misc]
 
 from ..core.config import Settings, settings
 from ..schemas.gemini import GeminiExplanationDraft, GeminiExplanationResponse, GeminiStatusResponse
@@ -24,8 +30,60 @@ class GeminiProviderError(RuntimeError):
     pass
 
 
+class GeminiTimeoutError(GeminiProviderError):
+    pass
+
+
 class GeminiRateLimitError(RuntimeError):
     pass
+
+
+_TIMEOUT_TYPES = (
+    TimeoutError,
+    httpx.TimeoutException,
+    *([APITimeoutError] if isinstance(APITimeoutError, type) else ()),
+)
+
+
+def _is_timeout(error: BaseException) -> bool:
+    if isinstance(error, _TIMEOUT_TYPES):
+        return True
+    if error.__cause__ and _is_timeout(error.__cause__):
+        return True
+    name = type(error).__name__.lower()
+    return "timeout" in name
+
+
+def _clean_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Strip keywords from Pydantic JSON schema that are not supported by Gemini structured outputs."""
+    result: dict[str, Any] = {}
+    for k, v in schema.items():
+        if k in ("title", "additionalProperties"):
+            continue
+        if isinstance(v, dict):
+            result[k] = _clean_schema(v)
+        elif isinstance(v, list):
+            result[k] = [_clean_schema(item) if isinstance(item, dict) else item for item in v]
+        else:
+            result[k] = v
+    return result
+
+
+def _extract_json_text(raw_text: str) -> str:
+    """Isolate JSON payload from potential markdown fences or commentary."""
+    text = raw_text.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    first_brace = text.find("{")
+    last_brace = text.rfind("}")
+    if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
+        text = text[first_brace : last_brace + 1]
+    return text
 
 
 class GeminiService:
@@ -64,6 +122,7 @@ class GeminiService:
         prompt = self._prompt(payload)
         try:
             client = self._client_factory(api_key=self._settings.gemini_api_key)
+            schema = _clean_schema(GeminiExplanationDraft.model_json_schema())
             interaction = client.interactions.create(
                 model=self._settings.gemini_model,
                 input=prompt,
@@ -76,19 +135,26 @@ class GeminiService:
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",
-                    "schema": GeminiExplanationDraft.model_json_schema(),
+                    "schema": schema,
                 },
                 timeout=self._settings.gemini_request_timeout_seconds,
             )
             output_text = getattr(interaction, "output_text", None)
             if not isinstance(output_text, str) or not output_text.strip():
                 raise GeminiProviderError("Gemini returned no usable explanation.")
-            draft = GeminiExplanationDraft.model_validate_json(output_text)
+            json_text = _extract_json_text(output_text)
+            draft = GeminiExplanationDraft.model_validate_json(json_text)
         except GeminiProviderError:
             raise
-        except TimeoutError as error:
-            raise GeminiProviderError("Gemini request timed out.") from error
+        except (
+            TimeoutError,
+            httpx.TimeoutException,
+            *([APITimeoutError] if isinstance(APITimeoutError, type) else ()),
+        ) as error:
+            raise GeminiTimeoutError("Gemini request timed out.") from error
         except Exception as error:
+            if _is_timeout(error):
+                raise GeminiTimeoutError("Gemini request timed out.") from error
             code = getattr(error, "status_code", None) or getattr(error, "code", None)
             if code == 429:
                 raise GeminiRateLimitError("Gemini quota or rate limit was reached.") from error

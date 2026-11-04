@@ -12,6 +12,7 @@ from ..services.gemini_service import (
     GeminiProviderError,
     GeminiRateLimitError,
     GeminiService,
+    GeminiTimeoutError,
     GeminiUnavailableError,
 )
 
@@ -72,6 +73,11 @@ def explain_session_with_gemini(
     try:
         analysis = analysis_service.analyze(session)
         return gemini_service.explain(session, analysis)
+    except GeminiTimeoutError as error:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Gemini request timed out upstream. Local SmartSol analysis remains available.",
+        ) from error
     except GeminiUnavailableError as error:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
     except GeminiRateLimitError as error:
