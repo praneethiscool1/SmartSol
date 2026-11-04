@@ -18,6 +18,9 @@ class Insight {
 class InsightService {
   const InsightService();
 
+  static const String consolidatedDisclaimer =
+      'Readings are simulated normalized indices (0–100), not physical pressure. Calibrated pressure units (kPa) are unavailable. Data is for demonstration and engineering development, not clinical diagnosis.';
+
   List<Insight> build(
     SessionMetrics metrics, {
     BaselineComparison? baselineComparison,
@@ -61,11 +64,33 @@ class InsightService {
       }
     }
 
+    // Consolidate overlapping simulation & calibration disclaimers into one clean card
+    var hasGeneralLimitation = false;
     for (final flag in metrics.qualityFlags) {
+      final isGenericDisclaimer = flag.contains('Simulated normalized') ||
+          flag.contains('calibrated pressure') ||
+          flag.contains('simulated data');
+
+      if (isGenericDisclaimer) {
+        hasGeneralLimitation = true;
+      } else {
+        // Recording-specific quality issue (e.g. short recording, saturation, etc.)
+        insights.add(
+          Insight(title: 'Recording quality flag', message: flag, caution: true),
+        );
+      }
+    }
+
+    if (hasGeneralLimitation) {
       insights.add(
-        Insight(title: 'Data limitation', message: flag, caution: true),
+        const Insight(
+          title: 'Data & engineering limitations',
+          message: consolidatedDisclaimer,
+          caution: true,
+        ),
       );
     }
+
     return insights;
   }
 }

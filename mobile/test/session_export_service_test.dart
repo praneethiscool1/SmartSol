@@ -43,6 +43,8 @@ void main() {
 
       expect(csv, contains('# SmartSol Plantar Pressure Data Export'));
       expect(csv, contains('SIMULATED DEMONSTRATION DATA'));
+      expect(csv, contains('# Target Acquisition Rate: 50.0 Hz'));
+      expect(csv, contains('# Observed Acquisition Rate: 10.0 Hz'));
       expect(csv, contains('timestamp_iso,elapsed_ms,sequence_number'));
       expect(csv, contains('heel_medial,heel_lateral,midfoot_lateral'));
 
@@ -82,6 +84,8 @@ void main() {
 
       final sessionData = decoded['session'] as Map<String, dynamic>;
       expect(sessionData['is_simulated'], isTrue);
+      expect(sessionData['target_frequency_hz'], 50.0);
+      expect(sessionData['observed_frequency_hz'], 10.0);
       expect(
         sessionData['metrics']['sample_count'],
         session.metrics.sampleCount,

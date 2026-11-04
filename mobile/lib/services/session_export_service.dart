@@ -82,6 +82,10 @@ class SessionExportService {
     buffer.writeln(
       '# Cadence SPM: ${session.metrics.cadenceStepsPerMinute?.toStringAsFixed(1) ?? 'N/A'}',
     );
+    buffer.writeln('# Target Acquisition Rate: 50.0 Hz');
+    buffer.writeln(
+      '# Observed Acquisition Rate: ${session.observedFrequencyHz != null ? '${session.observedFrequencyHz!.toStringAsFixed(1)} Hz' : 'N/A'}',
+    );
 
     // CSV Columns
     buffer.writeln(
@@ -152,6 +156,10 @@ class SessionExportService {
         'ended_at': session.endedAt.toIso8601String(),
         'active_duration_ms': session.activeDuration.inMilliseconds,
         'is_simulated': session.isSimulated,
+        'target_frequency_hz': 50.0,
+        'observed_frequency_hz': session.observedFrequencyHz != null
+            ? double.parse(session.observedFrequencyHz!.toStringAsFixed(2))
+            : null,
         'metrics': <String, dynamic>{
           'sample_count': session.metrics.sampleCount,
           'estimated_steps': session.metrics.estimatedSteps,

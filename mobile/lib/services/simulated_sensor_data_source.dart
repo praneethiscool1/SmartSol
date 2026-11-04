@@ -9,7 +9,7 @@ import 'sensor_data_source.dart';
 /// represents a real sensor or person.
 class SimulatedSensorDataSource implements SensorDataSource {
   SimulatedSensorDataSource({Duration? sampleInterval})
-    : _sampleInterval = sampleInterval ?? const Duration(milliseconds: 100);
+    : _sampleInterval = sampleInterval ?? const Duration(milliseconds: 20);
 
   final Duration _sampleInterval;
   final StreamController<SensorFrame> _controller =
@@ -19,6 +19,13 @@ class SimulatedSensorDataSource implements SensorDataSource {
   Duration _elapsed = Duration.zero;
   int _sequence = 0;
   SensorStreamStatus _status = SensorStreamStatus.idle;
+  DateTime? _streamStartTime;
+
+  Duration get sampleInterval => _sampleInterval;
+  double get targetFrequencyHz =>
+      _sampleInterval.inMilliseconds > 0
+          ? 1000.0 / _sampleInterval.inMilliseconds
+          : 0.0;
 
   @override
   Stream<SensorFrame> get frames => _controller.stream;
@@ -31,6 +38,7 @@ class SimulatedSensorDataSource implements SensorDataSource {
     if (_status != SensorStreamStatus.idle) return;
     _elapsed = Duration.zero;
     _sequence = 0;
+    _streamStartTime = DateTime.now();
     _status = SensorStreamStatus.streaming;
     _startTimer();
   }
@@ -55,6 +63,7 @@ class SimulatedSensorDataSource implements SensorDataSource {
     _timer?.cancel();
     _timer = null;
     _status = SensorStreamStatus.idle;
+    _streamStartTime = null;
   }
 
   @override
@@ -64,7 +73,11 @@ class SimulatedSensorDataSource implements SensorDataSource {
   }
 
   /// Exposed for deterministic unit tests and visual waveform inspection.
-  SensorFrame frameAt(Duration elapsed, {int sequence = 0}) {
+  SensorFrame frameAt(
+    Duration elapsed, {
+    int sequence = 0,
+    DateTime? timestamp,
+  }) {
     const stepPeriodMs = 1080;
     final milliseconds = elapsed.inMilliseconds;
     final phase = (milliseconds % stepPeriodMs) / stepPeriodMs;
@@ -87,7 +100,7 @@ class SimulatedSensorDataSource implements SensorDataSource {
     }
 
     return SensorFrame(
-      timestamp: DateTime.now(),
+      timestamp: timestamp ?? DateTime.now(),
       sequence: sequence,
       loads: <double>[
         value(3, heel * 0.86 + midfoot * 0.08, 0),
@@ -104,7 +117,14 @@ class SimulatedSensorDataSource implements SensorDataSource {
 
   void _startTimer() {
     _timer = Timer.periodic(_sampleInterval, (_) {
-      final frame = frameAt(_elapsed, sequence: _sequence++);
+      final frameTime = _streamStartTime != null
+          ? _streamStartTime!.add(_elapsed)
+          : DateTime.now();
+      final frame = frameAt(
+        _elapsed,
+        sequence: _sequence++,
+        timestamp: frameTime,
+      );
       _controller.add(frame);
       _elapsed += _sampleInterval;
     });

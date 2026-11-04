@@ -516,7 +516,7 @@ class _PersonalBaselineCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               isEstablished
-                  ? 'Your baseline reference is calibrated from $count simulated sessions. Baseline mean load: ${meanMetric?.mean.toStringAsFixed(1) ?? '—'} / 100.'
+                  ? 'Your baseline reference is established from $count simulated sessions (calculated from normalized load indices, not physical sensor calibration). Baseline mean load: ${meanMetric?.mean.toStringAsFixed(1) ?? '—'} / 100.'
                   : 'Record at least $requiredCount valid walking sessions to establish your individual reference load profile.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,

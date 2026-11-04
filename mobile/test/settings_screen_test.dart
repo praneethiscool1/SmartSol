@@ -56,6 +56,7 @@ void main() {
     // Check Sensor Configuration
     expect(find.text('Sensor & Hardware Configuration'), findsOneWidget);
     expect(find.text('Active input: Simulated insole'), findsOneWidget);
+    expect(find.textContaining('50 Hz target'), findsOneWidget);
     expect(find.text('ESP32-S3 BLE Hardware'), findsOneWidget);
     expect(
       find.text('Hardware not connected (Pending Phase 7)'),

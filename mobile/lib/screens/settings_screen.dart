@@ -229,7 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '8-zone Velostat waveform • 50 Hz streaming',
+                                  '8-zone Velostat waveform • 50 Hz target (20 ms sample interval, 33 ms UI throttle)',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
                                   ),

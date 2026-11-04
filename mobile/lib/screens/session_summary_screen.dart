@@ -426,6 +426,13 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                   value: '${metrics.sampleCount}',
                   icon: Icons.save_outlined,
                 ),
+                _MetricCard(
+                  label: 'Acquisition rate',
+                  value: session.observedFrequencyHz != null
+                      ? '${session.observedFrequencyHz!.toStringAsFixed(1)} Hz'
+                      : '50.0 Hz target',
+                  icon: Icons.graphic_eq_outlined,
+                ),
               ],
             ),
             const SizedBox(height: 22),

@@ -22,6 +22,14 @@ class WalkingSession {
   final List<SensorFrame> frames;
   final SessionMetrics metrics;
 
+  /// Calculates the actual measured acquisition rate in Hz based on recorded frames
+  /// and active recording duration.
+  double? get observedFrequencyHz {
+    final ms = activeDuration.inMilliseconds;
+    if (ms <= 0 || metrics.sampleCount <= 0) return null;
+    return (metrics.sampleCount * 1000.0) / ms;
+  }
+
   WalkingSession withId(int newId) => WalkingSession(
     id: newId,
     startedAt: startedAt,

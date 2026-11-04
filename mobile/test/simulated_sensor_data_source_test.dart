@@ -29,4 +29,34 @@ void main() {
       greaterThan(toeOff.valueFor(SensorZone.heelLateral)),
     );
   });
+
+  test('simulator defaults to 20 ms interval and 50 Hz target frequency', () {
+    final source = SimulatedSensorDataSource();
+    expect(source.sampleInterval, const Duration(milliseconds: 20));
+    expect(source.targetFrequencyHz, 50.0);
+  });
+
+  test('simulator stream emits monotonic timestamps and sequences', () async {
+    final source = SimulatedSensorDataSource();
+    final receivedFrames = <dynamic>[];
+    final sub = source.frames.listen((frame) {
+      receivedFrames.add(frame);
+    });
+
+    await source.start();
+    // Allow 100 ms of streaming (~5 frames at 20 ms)
+    await Future<void>.delayed(const Duration(milliseconds: 110));
+    await source.stop();
+    await sub.cancel();
+
+    expect(receivedFrames.length, greaterThanOrEqualTo(4));
+    for (var i = 1; i < receivedFrames.length; i++) {
+      expect(receivedFrames[i].sequence, greaterThan(receivedFrames[i - 1].sequence));
+      expect(
+        receivedFrames[i].timestamp.isAfter(receivedFrames[i - 1].timestamp) ||
+            receivedFrames[i].timestamp.isAtSameMomentAs(receivedFrames[i - 1].timestamp),
+        isTrue,
+      );
+    }
+  });
 }
