@@ -92,8 +92,23 @@ class SessionExportService {
         '# First-to-Last Frame Span: ${session.firstToLastSpanMs} ms (${session.firstToLastSpanFrequencyHz!.toStringAsFixed(1)} Hz)',
       );
     }
+    if (session.diagnostics?.intervalStats != null) {
+      final stats = session.diagnostics!.intervalStats!;
+      buffer.writeln(
+        '# Mean Frame Interval: ${stats.meanIntervalMs.toStringAsFixed(2)} ms',
+      );
+      buffer.writeln(
+        '# Median Frame Interval: ${stats.medianIntervalMs.toStringAsFixed(2)} ms',
+      );
+      buffer.writeln(
+        '# Min / Max Frame Interval: ${stats.minIntervalMs} ms / ${stats.maxIntervalMs} ms',
+      );
+      buffer.writeln(
+        '# Significant Delays (>=40ms): ${stats.significantDelaysCount}',
+      );
+    }
     buffer.writeln(
-      '# Timing Methodology: Actual monotonic callback execution timestamps',
+      '# Timing Methodology: ${session.diagnostics?.timingMethodology ?? 'Background Dart Isolate acquisition with monotonic Stopwatch timestamps'}',
     );
 
     // CSV Columns

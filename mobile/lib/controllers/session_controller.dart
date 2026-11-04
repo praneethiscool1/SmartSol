@@ -187,18 +187,25 @@ class SessionController extends ChangeNotifier {
       // Build pipeline diagnostics across Stages A - F
       final source = _sensorSource;
       final simSource = source is SimulatedSensorDataSource ? source : null;
-      final scheduledTicks = simSource != null
-          ? simSource.scheduledTicks
-          : (_completedActiveDuration.inMilliseconds ~/ 20);
-      final callbacksExecuted = simSource != null
+      final activeMs = _completedActiveDuration.inMilliseconds;
+      final scheduledTicks = activeMs > 0 ? (activeMs ~/ 20) : 0;
+      final callbacksExecuted = simSource != null &&
+              simSource.callbacksExecuted >= _framesAccepted
           ? simSource.callbacksExecuted
           : _framesAccepted;
-      final framesGenerated = simSource != null
+      final framesGenerated = simSource != null &&
+              simSource.framesGenerated >= _framesAccepted
           ? simSource.framesGenerated
           : _framesAccepted;
-      final framesEmitted = simSource != null
+      final framesEmitted = simSource != null &&
+              simSource.framesEmitted >= _framesAccepted
           ? simSource.framesEmitted
           : _framesAccepted;
+
+      final intervalStats = SamplingIntervalStats.compute(
+        _frames,
+        configuredIntervalMs: 20,
+      );
 
       final firstToLastSpanMs = _frames.length >= 2
           ? _frames.last.timestamp
@@ -220,13 +227,13 @@ class SessionController extends ChangeNotifier {
         framesReceived: _framesReceived,
         framesAccepted: _framesAccepted,
         framesPersisted: _frames.length,
-        activeDurationMs: _completedActiveDuration.inMilliseconds,
-        observedFrequencyHz: _completedActiveDuration.inMilliseconds > 0
-            ? (_framesAccepted * 1000.0) /
-                _completedActiveDuration.inMilliseconds
+        activeDurationMs: activeMs,
+        observedFrequencyHz: activeMs > 0
+            ? (_framesAccepted * 1000.0) / activeMs
             : 0.0,
         firstToLastSpanMs: firstToLastSpanMs,
         firstToLastSpanFrequencyHz: firstToLastSpanFrequencyHz,
+        intervalStats: intervalStats,
       );
 
       final saved = await _repository.save(
