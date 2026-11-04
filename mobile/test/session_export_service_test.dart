@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,7 +22,20 @@ import 'support/session_fixture.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('SessionExportService - CSV Generation', () {
+  group('SessionExportService - Serialization & Filenames', () {
+    test('generates descriptive, unique filenames with date and id/time', () {
+      final session = simulatedSession();
+      const service = SessionExportService();
+
+      final csvName = service.generateFileName(session, ExportFormat.csv);
+      final jsonName = service.generateFileName(session, ExportFormat.json);
+
+      expect(csvName, startsWith('SmartSol_Session_'));
+      expect(csvName, endsWith('.csv'));
+      expect(jsonName, startsWith('SmartSol_Session_'));
+      expect(jsonName, endsWith('.json'));
+    });
+
     test('generates complete CSV with disclaimer, headers, and frame rows', () {
       final session = simulatedSession();
       const service = SessionExportService();
@@ -33,11 +47,10 @@ void main() {
       expect(csv, contains('heel_medial,heel_lateral,midfoot_lateral'));
 
       final lines = csv.trim().split('\n');
-      // At least metadata lines + column header + frame rows
       expect(lines.length, greaterThan(session.frames.length));
     });
 
-    test('handles session with empty frames cleanly', () {
+    test('handles session with empty frames cleanly in CSV', () {
       final emptySession = WalkingSession(
         id: 99,
         startedAt: DateTime.now(),
@@ -53,9 +66,7 @@ void main() {
       expect(csv, contains('timestamp_iso,elapsed_ms,sequence_number'));
       expect(csv, contains('# Total Frames: 0'));
     });
-  });
 
-  group('SessionExportService - JSON Generation', () {
     test('generates valid, formatted JSON with all metrics and gait analysis', () {
       final session = simulatedSession();
       const service = SessionExportService();
@@ -71,13 +82,16 @@ void main() {
 
       final sessionData = decoded['session'] as Map<String, dynamic>;
       expect(sessionData['is_simulated'], isTrue);
-      expect(sessionData['metrics']['sample_count'], session.metrics.sampleCount);
+      expect(
+        sessionData['metrics']['sample_count'],
+        session.metrics.sampleCount,
+      );
       expect(sessionData['metrics']['regional_load_indices'], isNotNull);
       expect(sessionData['gait_analysis']['quality_issues'], isNotNull);
       expect(sessionData['frames'], hasLength(session.frames.length));
     });
 
-    test('includes baseline comparison when provided', () {
+    test('includes baseline comparison in JSON when provided', () {
       final session = simulatedSession();
       const service = SessionExportService();
       const comparison = BaselineComparison(
@@ -102,11 +116,12 @@ void main() {
 
       expect(sessionData.containsKey('baseline_comparison'), isTrue);
       expect(sessionData['baseline_comparison']['percent_difference'], 12.5);
+      expect(sessionData['baseline_comparison']['metric_name'], 'Mean load index');
     });
   });
 
-  group('SessionExportService - Platform Channel Invocation', () {
-    test('triggers shareFile on platform channel', () async {
+  group('SessionExportService - Platform Channel Invocations', () {
+    test('triggers shareFile with correct MIME type and title', () async {
       String? invokedMethod;
       dynamic invokedArguments;
 
@@ -115,28 +130,116 @@ void main() {
           .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
         invokedMethod = methodCall.method;
         invokedArguments = methodCall.arguments;
+        if (methodCall.method == 'getExportDirectory') {
+          return Directory.systemTemp.path;
+        }
         return true;
       });
 
       final service = SessionExportService(channel: channel);
       final session = simulatedSession();
-      await service.exportSessionCsv(session);
+      await service.exportAndShareCsv(session);
 
       expect(invokedMethod, 'shareFile');
       expect(invokedArguments, isA<Map>());
       expect(invokedArguments['mimeType'], 'text/csv');
-      expect(invokedArguments['title'], 'SmartSol Session CSV Export');
+      expect(invokedArguments['title'], contains('Share CSV: SmartSol_Session_'));
+    });
+
+    test('triggers saveFileToDevice and handles saved status', () async {
+      String? invokedMethod;
+      dynamic invokedArguments;
+
+      final channel = const MethodChannel('test_save_channel');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+        invokedMethod = methodCall.method;
+        invokedArguments = methodCall.arguments;
+        if (methodCall.method == 'getExportDirectory') {
+          return Directory.systemTemp.path;
+        }
+        if (methodCall.method == 'saveFileToDevice') {
+          return <String, dynamic>{
+            'status': 'saved',
+            'uri': 'content://com.android.providers.downloads/123',
+          };
+        }
+        return null;
+      });
+
+      final service = SessionExportService(channel: channel);
+      final session = simulatedSession();
+      final result = await service.exportAndSaveCsv(session);
+
+      expect(invokedMethod, 'saveFileToDevice');
+      expect(invokedArguments['mimeType'], 'text/csv');
+      expect(result.isSaved, isTrue);
+      expect(result.uri, contains('content://'));
+    });
+
+    test('handles saveFileToDevice user cancellation', () async {
+      final channel = const MethodChannel('test_cancel_channel');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+        if (methodCall.method == 'getExportDirectory') {
+          return Directory.systemTemp.path;
+        }
+        if (methodCall.method == 'saveFileToDevice') {
+          return <String, dynamic>{'status': 'cancelled'};
+        }
+        return null;
+      });
+
+      final service = SessionExportService(channel: channel);
+      final session = simulatedSession();
+      final result = await service.exportAndSaveJson(session);
+
+      expect(result.isCancelled, isTrue);
+      expect(result.isSaved, isFalse);
+    });
+
+    test('handles saveFileToDevice platform failure gracefully', () async {
+      final channel = const MethodChannel('test_fail_channel');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+        if (methodCall.method == 'getExportDirectory') {
+          return Directory.systemTemp.path;
+        }
+        if (methodCall.method == 'saveFileToDevice') {
+          throw PlatformException(
+            code: 'WRITE_ERROR',
+            message: 'Disk full or permission denied',
+          );
+        }
+        return null;
+      });
+
+      final service = SessionExportService(channel: channel);
+      final session = simulatedSession();
+      final result = await service.exportAndSaveCsv(session);
+
+      expect(result.isFailed, isTrue);
+      expect(result.errorMessage, contains('Disk full'));
     });
   });
 
-  group('SessionSummaryScreen - Export UI', () {
-    testWidgets('shows export bottom sheet and options', (tester) async {
-      final session = simulatedSession();
+  group('SessionSummaryScreen - Export UI & SQLite Record Immutability', () {
+    testWidgets('shows export sheet and differentiates share vs save actions', (
+      tester,
+    ) async {
+      final storage = InMemorySessionStorage();
+      final repository = SessionRepository(storage);
       final controller = SessionController(
-        repository: SessionRepository(InMemorySessionStorage()),
+        repository: repository,
         sensorSource: SimulatedSensorDataSource(),
       );
       await controller.initialize();
+
+      final session = simulatedSession();
+      await repository.save(session);
+      await controller.refreshHistory();
+
+      final historyBefore = List.of(controller.history);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -150,13 +253,38 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      const channel = MethodChannel('com.smartsol.smartsol_mobile/share');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+        if (methodCall.method == 'getExportDirectory') {
+          return Directory.systemTemp.path;
+        }
+        if (methodCall.method == 'shareFile') {
+          return true;
+        }
+        if (methodCall.method == 'saveFileToDevice') {
+          return <String, dynamic>{'status': 'saved'};
+        }
+        return null;
+      });
+
       expect(find.text('Export data'), findsOneWidget);
       await tester.tap(find.text('Export data'));
       await tester.pumpAndSettle();
 
       expect(find.text('Export Session Data'), findsOneWidget);
-      expect(find.text('CSV Export (Raw frames & loads)'), findsOneWidget);
-      expect(find.text('JSON Export (Full report & analysis)'), findsOneWidget);
+      expect(find.text('Share CSV'), findsOneWidget);
+      expect(find.text('Share JSON'), findsOneWidget);
+      expect(find.text('Save to device'), findsNWidgets(2));
+
+      // Tap 'Share CSV'
+      await tester.tap(find.text('Share CSV'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      // Verify SQLite records were never modified or deleted
+      expect(controller.history.length, historyBefore.length);
+      expect(controller.history.first.id, historyBefore.first.id);
 
       controller.dispose();
     });

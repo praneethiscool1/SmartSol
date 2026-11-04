@@ -35,26 +35,57 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   final _exportService = const SessionExportService();
   bool _exporting = false;
 
-  Future<void> _exportCsv() async {
+  void _showFeedback(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError
+            ? Theme.of(context).colorScheme.error
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _shareCsv() async {
     setState(() => _exporting = true);
     try {
-      final file = await _exportService.exportSessionCsv(widget.session);
-      if (!mounted) return;
+      final file = await _exportService.exportAndShareCsv(widget.session);
       final fileName = file.path.split(Platform.pathSeparator).last;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Exported CSV: $fileName')),
-      );
+      _showFeedback('Share sheet opened: $fileName');
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Export failed: $e')),
-      );
+      _showFeedback('Share failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
   }
 
-  Future<void> _exportJson() async {
+  Future<void> _saveCsv() async {
+    setState(() => _exporting = true);
+    try {
+      final result = await _exportService.exportAndSaveCsv(widget.session);
+      if (result.isSaved) {
+        final fileName = _exportService.generateFileName(
+          widget.session,
+          ExportFormat.csv,
+        );
+        _showFeedback('File saved to device: $fileName');
+      } else if (result.isCancelled) {
+        _showFeedback('Save cancelled');
+      } else {
+        _showFeedback(
+          'Save failed: ${result.errorMessage ?? 'Unknown error'}',
+          isError: true,
+        );
+      }
+    } catch (e) {
+      _showFeedback('Save failed: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _shareJson() async {
     setState(() => _exporting = true);
     try {
       final prior = widget.controller.history.where(
@@ -64,30 +95,63 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
         widget.session,
         prior,
       );
-      final file = await _exportService.exportSessionJson(
+      final file = await _exportService.exportAndShareJson(
         widget.session,
         baselineComparison: baseline,
       );
-      if (!mounted) return;
       final fileName = file.path.split(Platform.pathSeparator).last;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Exported JSON: $fileName')),
-      );
+      _showFeedback('Share sheet opened: $fileName');
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Export failed: $e')),
+      _showFeedback('Share failed: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _saveJson() async {
+    setState(() => _exporting = true);
+    try {
+      final prior = widget.controller.history.where(
+        (s) => s.id != widget.session.id,
       );
+      final baseline = const PersonalBaselineService().compareMeanLoad(
+        widget.session,
+        prior,
+      );
+      final result = await _exportService.exportAndSaveJson(
+        widget.session,
+        baselineComparison: baseline,
+      );
+      if (result.isSaved) {
+        final fileName = _exportService.generateFileName(
+          widget.session,
+          ExportFormat.json,
+        );
+        _showFeedback('File saved to device: $fileName');
+      } else if (result.isCancelled) {
+        _showFeedback('Save cancelled');
+      } else {
+        _showFeedback(
+          'Save failed: ${result.errorMessage ?? 'Unknown error'}',
+          isError: true,
+        );
+      }
+    } catch (e) {
+      _showFeedback('Save failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
   }
 
   Future<void> _showExportSheet() async {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
@@ -96,62 +160,164 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             children: <Widget>[
               Text(
                 'Export Session Data',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
-                'Share or archive plantar pressure data with clinical disclaimer preserved.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                'Choose a format to share via Android share sheet or save directly to Downloads or your device.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 16),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.table_chart_outlined),
+              const SizedBox(height: 18),
+
+              // CARD 1: CSV FORMAT
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colorScheme.outlineVariant),
                 ),
-                title: const Text(
-                  'CSV Export (Raw frames & loads)',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.table_chart_outlined,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'CSV Format (Spreadsheet & raw loads)',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Includes timestamps, sequence numbers, all 8 sensor zone load indices, and quality flags with disclaimer preserved.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.share_outlined, size: 16),
+                            label: const Text('Share CSV'),
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _shareCsv();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            icon: const Icon(Icons.download_outlined, size: 16),
+                            label: const Text('Save to device'),
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _saveCsv();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                subtitle: const Text(
-                  'Standard spreadsheet format with ISO timestamps, 8 zone indices, and data flags.',
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _exportCsv();
-                },
               ),
-              const Divider(),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.data_object_outlined),
+              const SizedBox(height: 14),
+
+              // CARD 2: JSON FORMAT
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colorScheme.outlineVariant),
                 ),
-                title: const Text(
-                  'JSON Export (Full report & analysis)',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.data_object_outlined,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'JSON Format (Full analysis & metrics)',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Complete structured object including summary metrics, gait cycle analysis, baseline comparisons, and raw frame arrays.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.share_outlined, size: 16),
+                            label: const Text('Share JSON'),
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _shareJson();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            icon: const Icon(Icons.download_outlined, size: 16),
+                            label: const Text('Save to device'),
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _saveJson();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                subtitle: const Text(
-                  'Complete structured object including summary metrics, gait cycles, and baseline comparison.',
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _exportJson();
-                },
               ),
             ],
           ),
