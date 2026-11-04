@@ -121,7 +121,11 @@ class BackendClient implements BackendGateway {
   Future<BackendGeminiExplanation> explainSessionWithGemini(
     BackendGeminiExplanationRequest request,
   ) async {
-    final body = await _post('/api/v1/ai/explain-session', request.toJson());
+    final body = await _post(
+      '/api/v1/ai/explain-session',
+      request.toJson(),
+      timeout: _config.aiTimeout,
+    );
     if (_string(body, 'schema_version') != 'smartsol.gemini-explanation.v1' ||
         _string(body, 'provider') != 'google_gemini' ||
         _string(body, 'generation_status') != 'generated') {
@@ -147,19 +151,20 @@ class BackendClient implements BackendGateway {
     );
   }
 
-  Future<Map<String, dynamic>> _get(String path) async {
+  Future<Map<String, dynamic>> _get(String path, {Duration? timeout}) async {
+    final effectiveTimeout = timeout ?? _config.timeout;
     late http.Response response;
     try {
       response = await _httpClient
           .get(_config.endpoint(path))
-          .timeout(_config.timeout);
+          .timeout(effectiveTimeout);
     } on http.ClientException catch (_) {
       throw BackendConnectionException(
         'Cannot reach the SmartSol development backend at ${_config.baseUrl}.',
       );
     } on TimeoutException catch (_) {
       throw BackendConnectionException(
-        'Cannot reach the SmartSol development backend at ${_config.baseUrl}.',
+        'The request to the SmartSol development backend timed out (${effectiveTimeout.inSeconds}s).',
       );
     }
     return _decodeResponse(response);
@@ -167,8 +172,10 @@ class BackendClient implements BackendGateway {
 
   Future<Map<String, dynamic>> _post(
     String path,
-    Map<String, Object?> payload,
-  ) async {
+    Map<String, Object?> payload, {
+    Duration? timeout,
+  }) async {
+    final effectiveTimeout = timeout ?? _config.timeout;
     late http.Response response;
     try {
       response = await _httpClient
@@ -177,14 +184,14 @@ class BackendClient implements BackendGateway {
             headers: const <String, String>{'Content-Type': 'application/json'},
             body: jsonEncode(payload),
           )
-          .timeout(_config.timeout);
+          .timeout(effectiveTimeout);
     } on http.ClientException catch (_) {
       throw BackendConnectionException(
         'Cannot reach the SmartSol development backend at ${_config.baseUrl}.',
       );
     } on TimeoutException catch (_) {
       throw BackendConnectionException(
-        'Cannot reach the SmartSol development backend at ${_config.baseUrl}.',
+        'The request to the SmartSol development backend timed out (${effectiveTimeout.inSeconds}s).',
       );
     }
     return _decodeResponse(response);

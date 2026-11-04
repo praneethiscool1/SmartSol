@@ -8,11 +8,13 @@ class BackendConfig {
       'SMARTSOL_BACKEND_URL',
       defaultValue: 'http://127.0.0.1:8000',
     ),
-    this.timeout = const Duration(seconds: 10),
+    this.timeout = const Duration(seconds: 15),
+    this.aiTimeout = const Duration(seconds: 75),
   });
 
   final String baseUrl;
   final Duration timeout;
+  final Duration aiTimeout;
 
   Uri endpoint(String path) =>
       Uri.parse('${baseUrl.replaceFirst(RegExp(r'/+$'), '')}$path');

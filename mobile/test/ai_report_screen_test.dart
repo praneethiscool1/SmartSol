@@ -4,7 +4,6 @@ import 'package:smartsol_mobile/controllers/session_controller.dart';
 import 'package:smartsol_mobile/models/backend_models.dart';
 import 'package:smartsol_mobile/repositories/session_repository.dart';
 import 'package:smartsol_mobile/screens/ai_report_screen.dart';
-import 'package:smartsol_mobile/services/backend_client.dart';
 import 'package:smartsol_mobile/services/backend_gateway.dart';
 import 'package:smartsol_mobile/services/in_memory_session_storage.dart';
 import 'package:smartsol_mobile/services/simulated_sensor_data_source.dart';
