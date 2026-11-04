@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
 import '../models/gait_analysis.dart';
 import '../models/sensor_frame.dart';
 import '../models/sensor_zone.dart';
@@ -7,6 +9,21 @@ import '../models/session_metrics.dart';
 
 class AnalyticsService {
   const AnalyticsService();
+
+  /// Runs session calculation in a background isolate for sessions with 50+ frames
+  /// to keep the main UI thread responsive during session finalization.
+  Future<SessionMetrics> calculateAsync({
+    required List<SensorFrame> frames,
+    required Duration activeDuration,
+  }) async {
+    if (frames.length < 50) {
+      return calculate(frames: frames, activeDuration: activeDuration);
+    }
+    return compute(
+      _calculateWorker,
+      _AnalyticsWorkerPayload(frames: frames, activeDuration: activeDuration),
+    );
+  }
 
   SessionMetrics calculate({
     required List<SensorFrame> frames,
@@ -260,4 +277,21 @@ class AnalyticsService {
 
   double _min(double left, double right) => left < right ? left : right;
   double _max(double left, double right) => left > right ? left : right;
+}
+
+SessionMetrics _calculateWorker(_AnalyticsWorkerPayload payload) {
+  return const AnalyticsService().calculate(
+    frames: payload.frames,
+    activeDuration: payload.activeDuration,
+  );
+}
+
+class _AnalyticsWorkerPayload {
+  const _AnalyticsWorkerPayload({
+    required this.frames,
+    required this.activeDuration,
+  });
+
+  final List<SensorFrame> frames;
+  final Duration activeDuration;
 }

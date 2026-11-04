@@ -62,76 +62,116 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
         return Scaffold(
           appBar: AppBar(title: const Text('Live pressure map')),
           body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-              children: <Widget>[
-                const DemoBanner(compact: true),
-                const SizedBox(height: 16),
-                Row(
+            bottom: false,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final screenHeight = constraints.maxHeight;
+                final isCompact = screenHeight < 560;
+                final mapHeight = isCompact
+                    ? (screenHeight * 0.42).clamp(180.0, 260.0)
+                    : (screenHeight < 720 ? 280.0 : 340.0);
+
+                return ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    isCompact ? 4 : 8,
+                    20,
+                    isCompact ? 16 : 24,
+                  ),
                   children: <Widget>[
-                    Expanded(
-                      child: _InfoChip(
-                        icon: Icons.timer_outlined,
-                        label: 'Session duration',
-                        value: formatDuration(controller.activeDuration),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _InfoChip(
-                        icon: Icons.sensors_outlined,
-                        label: 'Stream status',
-                        value: controller.phase.name.toUpperCase(),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-                    child: Column(
+                    const DemoBanner(compact: true),
+                    SizedBox(height: isCompact ? 10 : 16),
+                    Row(
                       children: <Widget>[
-                        SizedBox(
-                          height: 375,
-                          child: FootPressureMap(frame: frame),
+                        Expanded(
+                          child: _InfoChip(
+                            icon: Icons.timer_outlined,
+                            label: 'Session duration',
+                            value: formatDuration(controller.activeDuration),
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                        const PressureLegend(),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Eight measured zones are shown directly; no extra sensor readings are inferred between them.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                          textAlign: TextAlign.center,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _InfoChip(
+                            icon: Icons.sensors_outlined,
+                            label: 'Stream status',
+                            value: controller.phase.name.toUpperCase(),
+                          ),
                         ),
                       ],
                     ),
-                  ),
+                    SizedBox(height: isCompact ? 10 : 16),
+                    Card(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          isCompact ? 14 : 20,
+                          isCompact ? 12 : 18,
+                          isCompact ? 14 : 20,
+                          isCompact ? 10 : 16,
+                        ),
+                        child: Column(
+                          children: <Widget>[
+                            SizedBox(
+                              height: mapHeight,
+                              child: FootPressureMap(frame: frame),
+                            ),
+                            const SizedBox(height: 8),
+                            const PressureLegend(),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Eight measured zones are shown directly; no extra sensor readings are inferred between them.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: isCompact ? 12 : 16),
+                    Text(
+                      'Sensor readings',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 10),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: SensorZone.values.length,
+                      gridDelegate:
+                          SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: isCompact ? 2.6 : 2.25,
+                      ),
+                      itemBuilder: (context, index) => SensorReadingCard(
+                        zone: SensorZone.values[index],
+                        value: values[index],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardTheme.color ??
+                  Theme.of(context).colorScheme.surface,
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, -2),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'Sensor readings',
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 10),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: SensorZone.values.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 2.25,
-                  ),
-                  itemBuilder: (context, index) => SensorReadingCard(
-                    zone: SensorZone.values[index],
-                    value: values[index],
-                  ),
-                ),
-                const SizedBox(height: 22),
-                _SessionControls(
+              ],
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                child: _SessionControls(
                   phase: controller.phase,
                   stopping: _stopping,
                   onStart: controller.start,
@@ -139,7 +179,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
                   onResume: controller.resume,
                   onStop: _stop,
                 ),
-              ],
+              ),
             ),
           ),
         );

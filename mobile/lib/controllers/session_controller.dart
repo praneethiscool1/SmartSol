@@ -19,21 +19,33 @@ class SessionController extends ChangeNotifier {
     required SensorDataSource sensorSource,
     AnalyticsService analytics = const AnalyticsService(),
     InsightService insights = const InsightService(),
-  }) => SessionController._(repository, sensorSource, analytics, insights);
+    Duration uiNotificationInterval = const Duration(milliseconds: 33),
+  }) => SessionController._(
+    repository,
+    sensorSource,
+    analytics,
+    insights,
+    uiNotificationInterval,
+  );
 
   SessionController._(
     this._repository,
     this._sensorSource,
     this._analytics,
     this._insights,
+    this._uiNotificationInterval,
   );
 
   final SessionRepository _repository;
   final SensorDataSource _sensorSource;
   final AnalyticsService _analytics;
   final InsightService _insights;
+  final Duration _uiNotificationInterval;
 
   StreamSubscription<SensorFrame>? _frameSubscription;
+  Timer? _uiThrottleTimer;
+  DateTime? _lastUiNotificationAt;
+  bool _hasPendingUiUpdate = false;
   final List<SensorFrame> _frames = <SensorFrame>[];
   List<WalkingSession> _history = <WalkingSession>[];
   DateTime? _startedAt;
@@ -127,6 +139,7 @@ class SessionController extends ChangeNotifier {
     _activeSegmentStartedAt = null;
     await _sensorSource.pause();
     _phase = SessionPhase.paused;
+    _flushUiNotification();
     notifyListeners();
   }
 
@@ -137,6 +150,7 @@ class SessionController extends ChangeNotifier {
     await _sensorSource.resume();
     _activeSegmentStartedAt = DateTime.now();
     _phase = SessionPhase.recording;
+    _flushUiNotification();
     notifyListeners();
   }
 
@@ -151,6 +165,7 @@ class SessionController extends ChangeNotifier {
     }
     _activeSegmentStartedAt = null;
     _phase = SessionPhase.saving;
+    _flushUiNotification();
     notifyListeners();
 
     try {
@@ -159,7 +174,7 @@ class SessionController extends ChangeNotifier {
       _frameSubscription = null;
       final endedAt = DateTime.now();
       final startedAt = _startedAt ?? endedAt;
-      final metrics = _analytics.calculate(
+      final metrics = await _analytics.calculateAsync(
         frames: _frames,
         activeDuration: _completedActiveDuration,
       );
@@ -213,13 +228,58 @@ class SessionController extends ChangeNotifier {
 
   void _onFrame(SensorFrame frame) {
     if (_phase != SessionPhase.recording) return;
-    _currentFrame = frame;
+    // Ingestion: Unconditionally preserve every frame for analytics & SQLite
     _frames.add(frame);
-    notifyListeners();
+    _currentFrame = frame;
+
+    // Display: Throttle UI listener notifications to prevent widget thrashing
+    _scheduleUiNotification();
+  }
+
+  void _scheduleUiNotification() {
+    if (_uiNotificationInterval == Duration.zero) {
+      notifyListeners();
+      return;
+    }
+
+    final now = DateTime.now();
+    if (_lastUiNotificationAt == null ||
+        now.difference(_lastUiNotificationAt!) >= _uiNotificationInterval) {
+      _lastUiNotificationAt = now;
+      _hasPendingUiUpdate = false;
+      _uiThrottleTimer?.cancel();
+      _uiThrottleTimer = null;
+      notifyListeners();
+    } else {
+      _hasPendingUiUpdate = true;
+      if (_uiThrottleTimer == null || !_uiThrottleTimer!.isActive) {
+        final elapsed = now.difference(_lastUiNotificationAt!);
+        final remaining = _uiNotificationInterval - elapsed;
+        _uiThrottleTimer = Timer(
+          remaining > Duration.zero ? remaining : Duration.zero,
+          () {
+            _uiThrottleTimer = null;
+            if (_hasPendingUiUpdate && _phase == SessionPhase.recording) {
+              _hasPendingUiUpdate = false;
+              _lastUiNotificationAt = DateTime.now();
+              notifyListeners();
+            }
+          },
+        );
+      }
+    }
+  }
+
+  void _flushUiNotification() {
+    _uiThrottleTimer?.cancel();
+    _uiThrottleTimer = null;
+    _hasPendingUiUpdate = false;
+    _lastUiNotificationAt = null;
   }
 
   @override
   void dispose() {
+    _flushUiNotification();
     _frameSubscription?.cancel();
     _sensorSource.dispose();
     super.dispose();

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartsol_mobile/controllers/session_controller.dart';
 import 'package:smartsol_mobile/models/sensor_frame.dart';
 import 'package:smartsol_mobile/repositories/session_repository.dart';
+import 'package:smartsol_mobile/services/analytics_service.dart';
 import 'package:smartsol_mobile/services/in_memory_session_storage.dart';
 import 'package:smartsol_mobile/services/sensor_data_source.dart';
 
@@ -38,6 +39,90 @@ void main() {
       await controller.deleteSession(saved.id!);
       expect(controller.history, isEmpty);
       controller.dispose();
+    },
+  );
+
+  test(
+    'preserves 100% of frames while throttling UI listener notifications',
+    () async {
+      final source = _ManualSensorDataSource();
+      final controller = SessionController(
+        repository: SessionRepository(InMemorySessionStorage()),
+        sensorSource: source,
+        uiNotificationInterval: const Duration(milliseconds: 33),
+      );
+      await controller.initialize();
+
+      var notificationCount = 0;
+      controller.addListener(() {
+        notificationCount++;
+      });
+
+      expect(await controller.start(), isTrue);
+      // Reset count after start
+      notificationCount = 0;
+
+      // Rapidly emit 50 frames (simulating burst/high-frequency input)
+      for (var i = 0; i < 50; i++) {
+        source.emit(_frame(i));
+      }
+
+      // Ingestion preserves all frames immediately
+      expect(controller.currentFrame?.sequence, 49);
+
+      // Listener notifications during rapid burst must be throttled (significantly less than 50)
+      expect(notificationCount, lessThan(10));
+
+      final saved = await controller.stop();
+      expect(saved, isNotNull);
+      // 100% of frames preserved without downsampling or dropping
+      expect(saved!.frames, hasLength(50));
+      for (var i = 0; i < 50; i++) {
+        expect(saved.frames[i].sequence, i);
+      }
+
+      controller.dispose();
+    },
+  );
+
+  test(
+    'AnalyticsService calculate and calculateAsync yield identical results for >= 50 frames',
+    () async {
+      const analytics = AnalyticsService();
+      final frames = List<SensorFrame>.generate(60, (i) => _frame(i));
+      const duration = Duration(seconds: 10);
+
+      final syncMetrics = analytics.calculate(
+        frames: frames,
+        activeDuration: duration,
+      );
+      final asyncMetrics = await analytics.calculateAsync(
+        frames: frames,
+        activeDuration: duration,
+      );
+
+      expect(asyncMetrics.sampleCount, equals(syncMetrics.sampleCount));
+      expect(asyncMetrics.estimatedSteps, equals(syncMetrics.estimatedSteps));
+      expect(
+        asyncMetrics.cadenceStepsPerMinute,
+        equals(syncMetrics.cadenceStepsPerMinute),
+      );
+      expect(asyncMetrics.qualityFlags, equals(syncMetrics.qualityFlags));
+      expect(
+        asyncMetrics.regionalLoadIndices,
+        equals(syncMetrics.regionalLoadIndices),
+      );
+      expect(asyncMetrics.averageByZone, equals(syncMetrics.averageByZone));
+      expect(asyncMetrics.minimumByZone, equals(syncMetrics.minimumByZone));
+      expect(asyncMetrics.maximumByZone, equals(syncMetrics.maximumByZone));
+      expect(
+        asyncMetrics.gaitAnalysis.estimatedCadenceSpm,
+        equals(syncMetrics.gaitAnalysis.estimatedCadenceSpm),
+      );
+      expect(
+        asyncMetrics.gaitAnalysis.qualityIssues,
+        equals(syncMetrics.gaitAnalysis.qualityIssues),
+      );
     },
   );
 }
