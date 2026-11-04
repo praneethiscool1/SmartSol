@@ -86,6 +86,15 @@ class SessionExportService {
     buffer.writeln(
       '# Observed Acquisition Rate: ${session.observedFrequencyHz != null ? '${session.observedFrequencyHz!.toStringAsFixed(1)} Hz' : 'N/A'}',
     );
+    if (session.firstToLastSpanMs != null &&
+        session.firstToLastSpanFrequencyHz != null) {
+      buffer.writeln(
+        '# First-to-Last Frame Span: ${session.firstToLastSpanMs} ms (${session.firstToLastSpanFrequencyHz!.toStringAsFixed(1)} Hz)',
+      );
+    }
+    buffer.writeln(
+      '# Timing Methodology: Actual monotonic callback execution timestamps',
+    );
 
     // CSV Columns
     buffer.writeln(
@@ -160,6 +169,15 @@ class SessionExportService {
         'observed_frequency_hz': session.observedFrequencyHz != null
             ? double.parse(session.observedFrequencyHz!.toStringAsFixed(2))
             : null,
+        'first_to_last_span_ms': session.firstToLastSpanMs,
+        'first_to_last_span_frequency_hz':
+            session.firstToLastSpanFrequencyHz != null
+                ? double.parse(
+                    session.firstToLastSpanFrequencyHz!.toStringAsFixed(2),
+                  )
+                : null,
+        if (session.diagnostics != null)
+          'diagnostics': session.diagnostics!.toJson(),
         'metrics': <String, dynamic>{
           'sample_count': session.metrics.sampleCount,
           'estimated_steps': session.metrics.estimatedSteps,

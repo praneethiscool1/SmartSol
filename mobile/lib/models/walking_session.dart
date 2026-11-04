@@ -1,5 +1,6 @@
 import 'sensor_frame.dart';
 import 'session_metrics.dart';
+import 'session_pipeline_diagnostics.dart';
 
 /// An immutable completed recording. Active recording state lives in the
 /// SessionController so navigation cannot accidentally create duplicate sessions.
@@ -12,6 +13,7 @@ class WalkingSession {
     required this.isSimulated,
     required this.frames,
     required this.metrics,
+    this.diagnostics,
   });
 
   final int? id;
@@ -21,13 +23,31 @@ class WalkingSession {
   final bool isSimulated;
   final List<SensorFrame> frames;
   final SessionMetrics metrics;
+  final SessionPipelineDiagnostics? diagnostics;
 
   /// Calculates the actual measured acquisition rate in Hz based on recorded frames
-  /// and active recording duration.
+  /// and active recording duration: (sampleCount * 1000) / activeDurationMs.
   double? get observedFrequencyHz {
     final ms = activeDuration.inMilliseconds;
     if (ms <= 0 || metrics.sampleCount <= 0) return null;
     return (metrics.sampleCount * 1000.0) / ms;
+  }
+
+  /// Calculates the acquisition rate based on the span between the first and last frame timestamps.
+  double? get firstToLastSpanFrequencyHz {
+    if (frames.length < 2) return null;
+    final spanMs =
+        frames.last.timestamp.difference(frames.first.timestamp).inMilliseconds;
+    if (spanMs <= 0) return null;
+    return ((frames.length - 1) * 1000.0) / spanMs;
+  }
+
+  /// The millisecond span between the first and last frame timestamps.
+  int? get firstToLastSpanMs {
+    if (frames.length < 2) return null;
+    return frames.last.timestamp
+        .difference(frames.first.timestamp)
+        .inMilliseconds;
   }
 
   WalkingSession withId(int newId) => WalkingSession(
@@ -38,5 +58,6 @@ class WalkingSession {
     isSimulated: isSimulated,
     frames: frames,
     metrics: metrics,
+    diagnostics: diagnostics,
   );
 }

@@ -431,6 +431,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                   value: session.observedFrequencyHz != null
                       ? '${session.observedFrequencyHz!.toStringAsFixed(1)} Hz'
                       : '50.0 Hz target',
+                  subtitle: '50.0 Hz target',
                   icon: Icons.graphic_eq_outlined,
                 ),
               ],
@@ -588,11 +589,13 @@ class _MetricCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.subtitle,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -613,6 +616,16 @@ class _MetricCard extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
+              if (subtitle != null) ...<Widget>[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

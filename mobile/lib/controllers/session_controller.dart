@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/sensor_frame.dart';
+import '../models/session_pipeline_diagnostics.dart';
 import '../models/walking_session.dart';
 import '../repositories/session_repository.dart';
 import '../services/analytics_service.dart';
 import '../services/insight_service.dart';
 import '../services/personal_baseline_service.dart';
 import '../services/sensor_data_source.dart';
+import '../services/simulated_sensor_data_source.dart';
 
 enum SessionPhase { idle, recording, paused, saving }
 
@@ -49,13 +51,22 @@ class SessionController extends ChangeNotifier {
   final List<SensorFrame> _frames = <SensorFrame>[];
   List<WalkingSession> _history = <WalkingSession>[];
   DateTime? _startedAt;
-  DateTime? _activeSegmentStartedAt;
+  final Stopwatch _activeStopwatch = Stopwatch();
   Duration _completedActiveDuration = Duration.zero;
   SensorFrame? _currentFrame;
   WalkingSession? _lastCompletedSession;
   SessionPhase _phase = SessionPhase.idle;
   bool _isLoading = true;
   String? _errorMessage;
+
+  // Pipeline counters across Stages D, E, and F
+  int _framesReceived = 0;
+  int _framesAccepted = 0;
+  int _framesPersisted = 0;
+
+  int get framesReceived => _framesReceived;
+  int get framesAccepted => _framesAccepted;
+  int get framesPersisted => _framesPersisted;
 
   SessionPhase get phase => _phase;
   bool get isLoading => _isLoading;
@@ -67,13 +78,8 @@ class SessionController extends ChangeNotifier {
   bool get hasActiveSession =>
       _phase == SessionPhase.recording || _phase == SessionPhase.paused;
 
-  Duration get activeDuration {
-    if (_phase == SessionPhase.recording && _activeSegmentStartedAt != null) {
-      return _completedActiveDuration +
-          DateTime.now().difference(_activeSegmentStartedAt!);
-    }
-    return _completedActiveDuration;
-  }
+  /// High-resolution monotonic active recording duration.
+  Duration get activeDuration => _activeStopwatch.elapsed;
 
   Future<void> initialize() async {
     try {
@@ -104,9 +110,13 @@ class SessionController extends ChangeNotifier {
     _errorMessage = null;
     _frames.clear();
     _currentFrame = null;
+    _framesReceived = 0;
+    _framesAccepted = 0;
+    _framesPersisted = 0;
+    _activeStopwatch.reset();
+    _activeStopwatch.start();
     _completedActiveDuration = Duration.zero;
     _startedAt = DateTime.now();
-    _activeSegmentStartedAt = _startedAt;
     try {
       _frameSubscription = _sensorSource.frames.listen(
         _onFrame,
@@ -120,6 +130,7 @@ class SessionController extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (error) {
+      _activeStopwatch.stop();
       await _frameSubscription?.cancel();
       _frameSubscription = null;
       _phase = SessionPhase.idle;
@@ -130,13 +141,11 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> pause() async {
-    if (_phase != SessionPhase.recording || _activeSegmentStartedAt == null) {
+    if (_phase != SessionPhase.recording) {
       return;
     }
-    _completedActiveDuration += DateTime.now().difference(
-      _activeSegmentStartedAt!,
-    );
-    _activeSegmentStartedAt = null;
+    _activeStopwatch.stop();
+    _completedActiveDuration = _activeStopwatch.elapsed;
     await _sensorSource.pause();
     _phase = SessionPhase.paused;
     _flushUiNotification();
@@ -148,7 +157,7 @@ class SessionController extends ChangeNotifier {
       return;
     }
     await _sensorSource.resume();
-    _activeSegmentStartedAt = DateTime.now();
+    _activeStopwatch.start();
     _phase = SessionPhase.recording;
     _flushUiNotification();
     notifyListeners();
@@ -158,12 +167,8 @@ class SessionController extends ChangeNotifier {
     if (_phase != SessionPhase.recording && _phase != SessionPhase.paused) {
       return null;
     }
-    if (_phase == SessionPhase.recording && _activeSegmentStartedAt != null) {
-      _completedActiveDuration += DateTime.now().difference(
-        _activeSegmentStartedAt!,
-      );
-    }
-    _activeSegmentStartedAt = null;
+    _activeStopwatch.stop();
+    _completedActiveDuration = _activeStopwatch.elapsed;
     _phase = SessionPhase.saving;
     _flushUiNotification();
     notifyListeners();
@@ -178,6 +183,52 @@ class SessionController extends ChangeNotifier {
         frames: _frames,
         activeDuration: _completedActiveDuration,
       );
+
+      // Build pipeline diagnostics across Stages A - F
+      final source = _sensorSource;
+      final simSource = source is SimulatedSensorDataSource ? source : null;
+      final scheduledTicks = simSource != null
+          ? simSource.scheduledTicks
+          : (_completedActiveDuration.inMilliseconds ~/ 20);
+      final callbacksExecuted = simSource != null
+          ? simSource.callbacksExecuted
+          : _framesAccepted;
+      final framesGenerated = simSource != null
+          ? simSource.framesGenerated
+          : _framesAccepted;
+      final framesEmitted = simSource != null
+          ? simSource.framesEmitted
+          : _framesAccepted;
+
+      final firstToLastSpanMs = _frames.length >= 2
+          ? _frames.last.timestamp
+              .difference(_frames.first.timestamp)
+              .inMilliseconds
+          : null;
+      final firstToLastSpanFrequencyHz =
+          firstToLastSpanMs != null && firstToLastSpanMs > 0
+              ? ((_frames.length - 1) * 1000.0) / firstToLastSpanMs
+              : null;
+
+      final diagnostics = SessionPipelineDiagnostics(
+        targetFrequencyHz: 50.0,
+        configuredIntervalMs: 20,
+        scheduledTicks: scheduledTicks,
+        callbacksExecuted: callbacksExecuted,
+        framesGenerated: framesGenerated,
+        framesEmitted: framesEmitted,
+        framesReceived: _framesReceived,
+        framesAccepted: _framesAccepted,
+        framesPersisted: _frames.length,
+        activeDurationMs: _completedActiveDuration.inMilliseconds,
+        observedFrequencyHz: _completedActiveDuration.inMilliseconds > 0
+            ? (_framesAccepted * 1000.0) /
+                _completedActiveDuration.inMilliseconds
+            : 0.0,
+        firstToLastSpanMs: firstToLastSpanMs,
+        firstToLastSpanFrequencyHz: firstToLastSpanFrequencyHz,
+      );
+
       final saved = await _repository.save(
         WalkingSession(
           id: null,
@@ -187,8 +238,10 @@ class SessionController extends ChangeNotifier {
           isSimulated: true,
           frames: List<SensorFrame>.unmodifiable(_frames),
           metrics: metrics,
+          diagnostics: diagnostics,
         ),
       );
+      _framesPersisted = saved.frames.length;
       _lastCompletedSession = saved;
       _history = <WalkingSession>[saved, ..._history];
       _phase = SessionPhase.idle;
@@ -244,10 +297,18 @@ class SessionController extends ChangeNotifier {
   }
 
   void _onFrame(SensorFrame frame) {
+    // Stage D: Session controller receives the frame
+    _framesReceived++;
+
     if (_phase != SessionPhase.recording) return;
-    // Ingestion: Unconditionally preserve every frame for analytics & SQLite
-    _frames.add(frame);
-    _currentFrame = frame;
+
+    // Stage E: Frame is accepted into the active recording buffer
+    final stamped = frame.receivedAt == null
+        ? frame.withReceivedAt(DateTime.now())
+        : frame;
+    _frames.add(stamped);
+    _framesAccepted++;
+    _currentFrame = stamped;
 
     // Display: Throttle UI listener notifications to prevent widget thrashing
     _scheduleUiNotification();
