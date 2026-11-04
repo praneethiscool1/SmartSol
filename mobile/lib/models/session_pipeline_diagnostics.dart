@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'sensor_frame.dart';
+import 'walking_session.dart';
 
 /// Statistical distribution of consecutive sampling intervals across a session.
 @immutable
@@ -13,17 +14,17 @@ class SamplingIntervalStats {
     required this.totalIntervalsCount,
   });
 
-  /// Mean elapsed time between consecutive frames in milliseconds.
+  /// Mean elapsed time between consecutive frames in milliseconds (floating-point).
   final double meanIntervalMs;
 
-  /// Median elapsed time between consecutive frames in milliseconds.
+  /// Median elapsed time between consecutive frames in milliseconds (floating-point).
   final double medianIntervalMs;
 
-  /// Minimum observed interval in milliseconds.
-  final int minIntervalMs;
+  /// Minimum observed interval in milliseconds (floating-point).
+  final double minIntervalMs;
 
-  /// Maximum observed interval in milliseconds.
-  final int maxIntervalMs;
+  /// Maximum observed interval in milliseconds (floating-point).
+  final double maxIntervalMs;
 
   /// Number of frame-to-frame intervals exceeding twice the configured interval (e.g. >= 40 ms).
   final int significantDelaysCount;
@@ -36,18 +37,19 @@ class SamplingIntervalStats {
     int configuredIntervalMs = 20,
   }) {
     if (frames.length < 2) return null;
-    final intervals = <int>[];
+    final intervals = <double>[];
     var delays = 0;
-    final delayThreshold = configuredIntervalMs * 2; // e.g. 40 ms
+    final delayThresholdMs = configuredIntervalMs * 2.0; // e.g. 40.0 ms
 
     for (var i = 1; i < frames.length; i++) {
-      final diff = frames[i]
+      // Calculate microsecond-resolution difference as fractional milliseconds
+      final diffUs = frames[i]
           .timestamp
           .difference(frames[i - 1].timestamp)
-          .inMilliseconds;
-      final interval = diff >= 0 ? diff : 0;
-      intervals.add(interval);
-      if (interval >= delayThreshold) {
+          .inMicroseconds;
+      final intervalMs = diffUs >= 0 ? diffUs / 1000.0 : 0.0;
+      intervals.add(intervalMs);
+      if (intervalMs >= delayThresholdMs) {
         delays++;
       }
     }
@@ -60,14 +62,14 @@ class SamplingIntervalStats {
     intervals.sort();
     final middle = intervals.length ~/ 2;
     final double median = intervals.length % 2 == 1
-        ? intervals[middle].toDouble()
+        ? intervals[middle]
         : (intervals[middle - 1] + intervals[middle]) / 2.0;
 
     return SamplingIntervalStats(
-      meanIntervalMs: double.parse(mean.toStringAsFixed(2)),
-      medianIntervalMs: double.parse(median.toStringAsFixed(2)),
-      minIntervalMs: intervals.first,
-      maxIntervalMs: intervals.last,
+      meanIntervalMs: double.parse(mean.toStringAsFixed(3)),
+      medianIntervalMs: double.parse(median.toStringAsFixed(3)),
+      minIntervalMs: double.parse(intervals.first.toStringAsFixed(3)),
+      maxIntervalMs: double.parse(intervals.last.toStringAsFixed(3)),
       significantDelaysCount: delays,
       totalIntervalsCount: intervals.length,
     );
@@ -81,6 +83,16 @@ class SamplingIntervalStats {
     'significant_delays_count': significantDelaysCount,
     'total_intervals_count': totalIntervalsCount,
   };
+
+  factory SamplingIntervalStats.fromJson(Map<String, dynamic> json) =>
+      SamplingIntervalStats(
+        meanIntervalMs: (json['mean_interval_ms'] as num).toDouble(),
+        medianIntervalMs: (json['median_interval_ms'] as num).toDouble(),
+        minIntervalMs: (json['min_interval_ms'] as num).toDouble(),
+        maxIntervalMs: (json['max_interval_ms'] as num).toDouble(),
+        significantDelaysCount: (json['significant_delays_count'] as num).toInt(),
+        totalIntervalsCount: (json['total_intervals_count'] as num).toInt(),
+      );
 }
 
 /// Performance and acquisition diagnostics across the complete data pipeline:
@@ -170,6 +182,68 @@ class SessionPipelineDiagnostics {
       framesEmitted > framesReceived ||
       framesAccepted > framesPersisted;
 
+  SessionPipelineDiagnostics copyWithIntervalStats(
+    SamplingIntervalStats? stats,
+  ) => SessionPipelineDiagnostics(
+    targetFrequencyHz: targetFrequencyHz,
+    configuredIntervalMs: configuredIntervalMs,
+    scheduledTicks: scheduledTicks,
+    callbacksExecuted: callbacksExecuted,
+    framesGenerated: framesGenerated,
+    framesEmitted: framesEmitted,
+    framesReceived: framesReceived,
+    framesAccepted: framesAccepted,
+    framesPersisted: framesPersisted,
+    activeDurationMs: activeDurationMs,
+    observedFrequencyHz: observedFrequencyHz,
+    firstToLastSpanMs: firstToLastSpanMs,
+    firstToLastSpanFrequencyHz: firstToLastSpanFrequencyHz,
+    intervalStats: stats ?? intervalStats,
+    timingMethodology: timingMethodology,
+  );
+
+  static SessionPipelineDiagnostics fromSession(
+    WalkingSession session, {
+    int? scheduledTicksOverride,
+    int? callbacksExecutedOverride,
+    int? framesGeneratedOverride,
+    int? framesEmittedOverride,
+    int? framesReceivedOverride,
+    int? framesAcceptedOverride,
+    int? framesPersistedOverride,
+  }) {
+    final activeMs = session.activeDuration.inMilliseconds;
+    const intervalMs = 20;
+    final scheduledTicks = scheduledTicksOverride ??
+        (activeMs > 0 ? (activeMs ~/ intervalMs) : 0);
+    final frameCount = session.frames.length;
+    final callbacksExecuted = callbacksExecutedOverride ?? frameCount;
+
+    final intervalStats = SamplingIntervalStats.compute(
+      session.frames,
+      configuredIntervalMs: intervalMs,
+    );
+
+    return SessionPipelineDiagnostics(
+      targetFrequencyHz: 50.0,
+      configuredIntervalMs: intervalMs,
+      scheduledTicks: scheduledTicks,
+      callbacksExecuted: callbacksExecuted,
+      framesGenerated: framesGeneratedOverride ?? frameCount,
+      framesEmitted: framesEmittedOverride ?? frameCount,
+      framesReceived: framesReceivedOverride ?? frameCount,
+      framesAccepted: framesAcceptedOverride ?? frameCount,
+      framesPersisted: framesPersistedOverride ?? frameCount,
+      activeDurationMs: activeMs,
+      observedFrequencyHz: activeMs > 0
+          ? double.parse(((frameCount * 1000.0) / activeMs).toStringAsFixed(2))
+          : 0.0,
+      firstToLastSpanMs: session.firstToLastSpanMs,
+      firstToLastSpanFrequencyHz: session.firstToLastSpanFrequencyHz,
+      intervalStats: intervalStats,
+    );
+  }
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'target_frequency_hz': targetFrequencyHz,
     'configured_interval_ms': configuredIntervalMs,
@@ -193,4 +267,29 @@ class SessionPipelineDiagnostics {
       'sampling_interval_distribution': intervalStats!.toJson(),
     'timing_methodology': timingMethodology,
   };
+
+  factory SessionPipelineDiagnostics.fromJson(Map<String, dynamic> json) =>
+      SessionPipelineDiagnostics(
+        targetFrequencyHz: (json['target_frequency_hz'] as num).toDouble(),
+        configuredIntervalMs: (json['configured_interval_ms'] as num).toInt(),
+        scheduledTicks: (json['scheduled_ticks'] as num).toInt(),
+        callbacksExecuted: (json['callbacks_executed'] as num).toInt(),
+        framesGenerated: (json['frames_generated'] as num).toInt(),
+        framesEmitted: (json['frames_emitted'] as num).toInt(),
+        framesReceived: (json['frames_received'] as num).toInt(),
+        framesAccepted: (json['frames_accepted'] as num).toInt(),
+        framesPersisted: (json['frames_persisted'] as num).toInt(),
+        activeDurationMs: (json['active_duration_ms'] as num).toInt(),
+        observedFrequencyHz: (json['observed_frequency_hz'] as num).toDouble(),
+        firstToLastSpanMs: (json['first_to_last_span_ms'] as num?)?.toInt(),
+        firstToLastSpanFrequencyHz:
+            (json['first_to_last_span_frequency_hz'] as num?)?.toDouble(),
+        intervalStats: json['sampling_interval_distribution'] != null
+            ? SamplingIntervalStats.fromJson(
+                json['sampling_interval_distribution'] as Map<String, dynamic>,
+              )
+            : null,
+        timingMethodology: json['timing_methodology'] as String? ??
+            'Background Dart Isolate acquisition with monotonic Stopwatch timestamps',
+      );
 }

@@ -50,6 +50,20 @@ class WalkingSession {
         .inMilliseconds;
   }
 
+  /// Resolves the canonical pipeline diagnostics for this session,
+  /// calculating fresh interval statistics directly from [frames] if needed.
+  SessionPipelineDiagnostics get effectiveDiagnostics {
+    if (diagnostics != null) {
+      if (diagnostics!.intervalStats == null && frames.length >= 2) {
+        return diagnostics!.copyWithIntervalStats(
+          SamplingIntervalStats.compute(frames),
+        );
+      }
+      return diagnostics!;
+    }
+    return SessionPipelineDiagnostics.fromSession(this);
+  }
+
   WalkingSession withId(int newId) => WalkingSession(
     id: newId,
     startedAt: startedAt,

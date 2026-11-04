@@ -13,7 +13,19 @@ class InMemorySessionStorage implements SessionStorage {
   @override
   Future<WalkingSession> save(WalkingSession session) async {
     final id = session.id ?? _nextId++;
-    final saved = session.withId(id);
+    final withDiagnostics = session.diagnostics == null
+        ? WalkingSession(
+            id: session.id,
+            startedAt: session.startedAt,
+            endedAt: session.endedAt,
+            activeDuration: session.activeDuration,
+            isSimulated: session.isSimulated,
+            frames: session.frames,
+            metrics: session.metrics,
+            diagnostics: session.effectiveDiagnostics,
+          )
+        : session;
+    final saved = withDiagnostics.withId(id);
     _sessions[id] = saved;
     return saved;
   }
@@ -30,6 +42,7 @@ class InMemorySessionStorage implements SessionStorage {
             isSimulated: session.isSimulated,
             frames: const <SensorFrame>[],
             metrics: session.metrics,
+            diagnostics: session.diagnostics,
           ),
         )
         .toList();

@@ -82,7 +82,10 @@ class SessionExportService {
     buffer.writeln(
       '# Cadence SPM: ${session.metrics.cadenceStepsPerMinute?.toStringAsFixed(1) ?? 'N/A'}',
     );
-    buffer.writeln('# Target Acquisition Rate: 50.0 Hz');
+    final diag = session.effectiveDiagnostics;
+    buffer.writeln(
+      '# Target Acquisition Rate: ${diag.targetFrequencyHz.toStringAsFixed(1)} Hz',
+    );
     buffer.writeln(
       '# Observed Acquisition Rate: ${session.observedFrequencyHz != null ? '${session.observedFrequencyHz!.toStringAsFixed(1)} Hz' : 'N/A'}',
     );
@@ -92,23 +95,23 @@ class SessionExportService {
         '# First-to-Last Frame Span: ${session.firstToLastSpanMs} ms (${session.firstToLastSpanFrequencyHz!.toStringAsFixed(1)} Hz)',
       );
     }
-    if (session.diagnostics?.intervalStats != null) {
-      final stats = session.diagnostics!.intervalStats!;
+    if (diag.intervalStats != null) {
+      final stats = diag.intervalStats!;
       buffer.writeln(
-        '# Mean Frame Interval: ${stats.meanIntervalMs.toStringAsFixed(2)} ms',
+        '# Mean Frame Interval: ${stats.meanIntervalMs.toStringAsFixed(3)} ms',
       );
       buffer.writeln(
-        '# Median Frame Interval: ${stats.medianIntervalMs.toStringAsFixed(2)} ms',
+        '# Median Frame Interval: ${stats.medianIntervalMs.toStringAsFixed(3)} ms',
       );
       buffer.writeln(
-        '# Min / Max Frame Interval: ${stats.minIntervalMs} ms / ${stats.maxIntervalMs} ms',
+        '# Min / Max Frame Interval: ${stats.minIntervalMs.toStringAsFixed(3)} ms / ${stats.maxIntervalMs.toStringAsFixed(3)} ms',
       );
       buffer.writeln(
         '# Significant Delays (>=40ms): ${stats.significantDelaysCount}',
       );
     }
     buffer.writeln(
-      '# Timing Methodology: ${session.diagnostics?.timingMethodology ?? 'Background Dart Isolate acquisition with monotonic Stopwatch timestamps'}',
+      '# Timing Methodology: ${diag.timingMethodology}',
     );
 
     // CSV Columns
@@ -180,7 +183,7 @@ class SessionExportService {
         'ended_at': session.endedAt.toIso8601String(),
         'active_duration_ms': session.activeDuration.inMilliseconds,
         'is_simulated': session.isSimulated,
-        'target_frequency_hz': 50.0,
+        'target_frequency_hz': session.effectiveDiagnostics.targetFrequencyHz,
         'observed_frequency_hz': session.observedFrequencyHz != null
             ? double.parse(session.observedFrequencyHz!.toStringAsFixed(2))
             : null,
@@ -191,8 +194,7 @@ class SessionExportService {
                     session.firstToLastSpanFrequencyHz!.toStringAsFixed(2),
                   )
                 : null,
-        if (session.diagnostics != null)
-          'diagnostics': session.diagnostics!.toJson(),
+        'diagnostics': session.effectiveDiagnostics.toJson(),
         'metrics': <String, dynamic>{
           'sample_count': session.metrics.sampleCount,
           'estimated_steps': session.metrics.estimatedSteps,

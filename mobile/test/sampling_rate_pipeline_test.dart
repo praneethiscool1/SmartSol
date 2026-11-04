@@ -278,5 +278,205 @@ void main() {
       expect(diag.missedTicks, 662); // 1572 - 910 = 662 missed ticks! Never 0!
       expect(diag.hasDroppedFrames, isFalse);
     });
+
+    test('Session 19 export consistency: CSV headers and JSON diagnostics match microsecond frame timestamps exactly', () {
+      const frameCount = 1759;
+      const activeMs = 35206;
+      final startTime = DateTime(2026, 11, 4, 21, 23, 10, 500, 123);
+
+      // Construct 1759 frames with microsecond timing variations modeled after Session 19:
+      // mean ~ 20.000 ms, min ~ 6.772 ms, max ~ 33.159 ms, no intervals >= 40 ms.
+      final frames = <SensorFrame>[];
+      var currentUs = 0;
+      frames.add(
+        SensorFrame(
+          timestamp: startTime,
+          sequence: 0,
+          loads: const [12.0, 14.0, 10.0, 18.0, 20.0, 15.0, 11.0, 13.0],
+        ),
+      );
+
+      // Generate realistic microsecond intervals with Session 19 characteristics:
+      // min = 6.772 ms, max = 33.159 ms, median = 19.982 ms, mean = ~20.000 ms.
+      for (var i = 1; i < frameCount; i++) {
+        int intervalUs;
+        if (i == 1) {
+          intervalUs = 6772; // min interval (6.772 ms)
+        } else if (i == 2) {
+          intervalUs = 33159; // max interval (33.159 ms)
+        } else if (i % 3 == 0) {
+          intervalUs = 20036; // 20.036 ms
+        } else {
+          intervalUs = 19982; // 19.982 ms (majority makes median 19.982 ms)
+        }
+        currentUs += intervalUs;
+        frames.add(
+          SensorFrame(
+            timestamp: startTime.add(Duration(microseconds: currentUs)),
+            sequence: i,
+            loads: const [12.0, 14.0, 10.0, 18.0, 20.0, 15.0, 11.0, 13.0],
+          ),
+        );
+      }
+
+      final intervalStats = SamplingIntervalStats.compute(frames, configuredIntervalMs: 20)!;
+      final firstToLastSpanMs = frames.last.timestamp.difference(frames.first.timestamp).inMilliseconds;
+
+      final session = WalkingSession(
+        id: 19,
+        startedAt: startTime,
+        endedAt: startTime.add(const Duration(milliseconds: activeMs)),
+        activeDuration: const Duration(milliseconds: activeMs),
+        isSimulated: true,
+        frames: frames,
+        metrics: const AnalyticsService().calculate(
+          frames: frames,
+          activeDuration: const Duration(milliseconds: activeMs),
+        ),
+        diagnostics: SessionPipelineDiagnostics(
+          targetFrequencyHz: 50.0,
+          configuredIntervalMs: 20,
+          scheduledTicks: activeMs ~/ 20,
+          callbacksExecuted: frameCount,
+          framesGenerated: frameCount,
+          framesEmitted: frameCount,
+          framesReceived: frameCount,
+          framesAccepted: frameCount,
+          framesPersisted: frameCount,
+          activeDurationMs: activeMs,
+          observedFrequencyHz: (frameCount * 1000.0) / activeMs,
+          firstToLastSpanMs: firstToLastSpanMs,
+          firstToLastSpanFrequencyHz: ((frameCount - 1) * 1000.0) / firstToLastSpanMs,
+          intervalStats: intervalStats,
+        ),
+      );
+
+      const exportService = SessionExportService();
+      final csv = exportService.buildCsv(session);
+      final jsonStr = exportService.buildJson(session);
+
+      // 1. Independently parse CSV rows and extract timestamp_iso
+      final csvLines = csv.trim().split('\n');
+      final dataRows = csvLines.where((line) => !line.startsWith('#') && !line.startsWith('timestamp_iso')).toList();
+      expect(dataRows.length, frameCount);
+
+      final independentCsvIntervals = <double>[];
+      DateTime? previousCsvTime;
+      for (final row in dataRows) {
+        final cols = row.split(',');
+        final timeIso = cols[0];
+        final time = DateTime.parse(timeIso);
+        if (previousCsvTime != null) {
+          final diffUs = time.difference(previousCsvTime).inMicroseconds;
+          independentCsvIntervals.add(diffUs / 1000.0);
+        }
+        previousCsvTime = time;
+      }
+      expect(independentCsvIntervals.length, frameCount - 1);
+
+      final independentCsvMean = independentCsvIntervals.reduce((a, b) => a + b) / independentCsvIntervals.length;
+      independentCsvIntervals.sort();
+      final mid = independentCsvIntervals.length ~/ 2;
+      final double independentCsvMedian = independentCsvIntervals.length % 2 == 1
+          ? independentCsvIntervals[mid]
+          : (independentCsvIntervals[mid - 1] + independentCsvIntervals[mid]) / 2.0;
+      final independentCsvMin = independentCsvIntervals.first;
+      final independentCsvMax = independentCsvIntervals.last;
+
+      // Extract CSV header comment lines
+      final meanHeaderLine = csvLines.firstWhere((line) => line.startsWith('# Mean Frame Interval:'));
+      final medianHeaderLine = csvLines.firstWhere((line) => line.startsWith('# Median Frame Interval:'));
+      final minMaxHeaderLine = csvLines.firstWhere((line) => line.startsWith('# Min / Max Frame Interval:'));
+
+      final headerMean = double.parse(meanHeaderLine.replaceAll(RegExp(r'[^0-9.]'), ''));
+      final headerMedian = double.parse(medianHeaderLine.replaceAll(RegExp(r'[^0-9.]'), ''));
+      final minMaxParts = minMaxHeaderLine.split(':')[1].split('/');
+      final headerMin = double.parse(minMaxParts[0].replaceAll(RegExp(r'[^0-9.]'), ''));
+      final headerMax = double.parse(minMaxParts[1].replaceAll(RegExp(r'[^0-9.]'), ''));
+
+      // The CSV header statistics must match independent frame timestamp calculations within 0.001 ms!
+      expect(headerMean, closeTo(independentCsvMean, 0.001));
+      expect(headerMedian, closeTo(independentCsvMedian, 0.001));
+      expect(headerMin, closeTo(independentCsvMin, 0.001));
+      expect(headerMax, closeTo(independentCsvMax, 0.001));
+      expect(headerMean, closeTo(20.000, 0.01));
+      expect(headerMedian, closeTo(19.982, 0.01));
+      expect(headerMin, closeTo(6.772, 0.001));
+      expect(headerMax, closeTo(33.159, 0.001));
+
+      // 2. Independently parse JSON and verify diagnostics and timestamps
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      final sessionJson = decoded['session'] as Map<String, dynamic>;
+      final diagJson = sessionJson['diagnostics'] as Map<String, dynamic>;
+      final distJson = diagJson['sampling_interval_distribution'] as Map<String, dynamic>;
+
+      expect(distJson['mean_interval_ms'], closeTo(independentCsvMean, 0.001));
+      expect(distJson['median_interval_ms'], closeTo(independentCsvMedian, 0.001));
+      expect(distJson['min_interval_ms'], closeTo(independentCsvMin, 0.001));
+      expect(distJson['max_interval_ms'], closeTo(independentCsvMax, 0.001));
+      expect(distJson['significant_delays_count'], 0);
+      expect(distJson['total_intervals_count'], frameCount - 1);
+
+      // Verify canonical frame timestamps between CSV and JSON are identical
+      final jsonFrames = sessionJson['frames'] as List<dynamic>;
+      expect(jsonFrames.length, frameCount);
+      for (var i = 0; i < frameCount; i++) {
+        final csvRow = dataRows[i].split(',');
+        final jsonFrame = jsonFrames[i] as Map<String, dynamic>;
+        expect(csvRow[0], equals(jsonFrame['timestamp']));
+        expect(int.parse(csvRow[2]), equals(jsonFrame['sequence']));
+      }
+    });
+
+    test('Historical session with null diagnostics computes complete diagnostics dynamically for CSV and JSON', () {
+      final startTime = DateTime(2026, 11, 4, 10, 0, 0);
+      const frameCount = 100;
+      final frames = List<SensorFrame>.generate(frameCount, (index) {
+        return SensorFrame(
+          timestamp: startTime.add(Duration(milliseconds: index * 20)),
+          sequence: index,
+          loads: const [10, 10, 10, 10, 10, 10, 10, 10],
+        );
+      });
+
+      // Session without diagnostics object (e.g. from older database version)
+      final sessionWithoutDiag = WalkingSession(
+        id: 10,
+        startedAt: startTime,
+        endedAt: startTime.add(const Duration(milliseconds: 2000)),
+        activeDuration: const Duration(milliseconds: 2000),
+        isSimulated: true,
+        frames: frames,
+        metrics: const AnalyticsService().calculate(
+          frames: frames,
+          activeDuration: const Duration(milliseconds: 2000),
+        ),
+        diagnostics: null, // explicitly null
+      );
+
+      expect(sessionWithoutDiag.diagnostics, isNull);
+      final effective = sessionWithoutDiag.effectiveDiagnostics;
+      expect(effective.intervalStats, isNotNull);
+      expect(effective.intervalStats!.meanIntervalMs, 20.0);
+      expect(effective.intervalStats!.medianIntervalMs, 20.0);
+      expect(effective.intervalStats!.minIntervalMs, 20.0);
+      expect(effective.intervalStats!.maxIntervalMs, 20.0);
+      expect(effective.intervalStats!.significantDelaysCount, 0);
+      expect(effective.callbacksExecuted, 100);
+      expect(effective.framesPersisted, 100);
+
+      const exportService = SessionExportService();
+      final csv = exportService.buildCsv(sessionWithoutDiag);
+      expect(csv, contains('# Mean Frame Interval: 20.000 ms'));
+      expect(csv, contains('# Median Frame Interval: 20.000 ms'));
+      expect(csv, contains('# Min / Max Frame Interval: 20.000 ms / 20.000 ms'));
+
+      final jsonStr = exportService.buildJson(sessionWithoutDiag);
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      final sessionJson = decoded['session'] as Map<String, dynamic>;
+      expect(sessionJson.containsKey('diagnostics'), isTrue);
+      expect(sessionJson['diagnostics']['callbacks_executed'], 100);
+      expect(sessionJson['diagnostics']['sampling_interval_distribution']['mean_interval_ms'], 20.0);
+    });
   });
 }

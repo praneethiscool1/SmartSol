@@ -7,6 +7,7 @@ import '../models/sensor_frame.dart';
 import '../models/gait_analysis.dart';
 import '../models/sensor_zone.dart';
 import '../models/session_metrics.dart';
+import '../models/session_pipeline_diagnostics.dart';
 import '../models/walking_session.dart';
 import 'session_storage.dart';
 
@@ -23,7 +24,7 @@ class SqliteSessionStorage implements SessionStorage {
     final databasesPath = await getDatabasesPath();
     _database = await openDatabase(
       path.join(databasesPath, 'smartsol.db'),
-      version: 2,
+      version: 3,
       onCreate: (database, version) async {
         await database.execute('''
           CREATE TABLE sessions (
@@ -40,7 +41,8 @@ class SqliteSessionStorage implements SessionStorage {
             maximum_json TEXT NOT NULL,
             regional_json TEXT NOT NULL,
             quality_json TEXT NOT NULL,
-            gait_json TEXT NOT NULL
+            gait_json TEXT NOT NULL,
+            diagnostics_json TEXT NOT NULL DEFAULT '{}'
           )
         ''');
         await database.execute('''
@@ -61,6 +63,11 @@ class SqliteSessionStorage implements SessionStorage {
         if (oldVersion < 2) {
           await database.execute(
             "ALTER TABLE sessions ADD COLUMN gait_json TEXT NOT NULL DEFAULT '{}'",
+          );
+        }
+        if (oldVersion < 3) {
+          await database.execute(
+            "ALTER TABLE sessions ADD COLUMN diagnostics_json TEXT NOT NULL DEFAULT '{}'",
           );
         }
       },
@@ -86,6 +93,7 @@ class SqliteSessionStorage implements SessionStorage {
       'regional_json': jsonEncode(metrics.regionalLoadIndices),
       'quality_json': jsonEncode(metrics.qualityFlags),
       'gait_json': jsonEncode(metrics.gaitAnalysis.toJson()),
+      'diagnostics_json': jsonEncode(session.effectiveDiagnostics.toJson()),
     };
 
     late final int id;
@@ -173,6 +181,7 @@ class SqliteSessionStorage implements SessionStorage {
       isSimulated: summary.isSimulated,
       frames: frames,
       metrics: summary.metrics,
+      diagnostics: summary.diagnostics,
     );
   }
 
@@ -206,6 +215,17 @@ class SqliteSessionStorage implements SessionStorage {
             as Map<String, dynamic>,
       ),
     );
+    final rawDiag = row['diagnostics_json'] as String?;
+    SessionPipelineDiagnostics? diag;
+    if (rawDiag != null && rawDiag.isNotEmpty && rawDiag != '{}') {
+      try {
+        diag = SessionPipelineDiagnostics.fromJson(
+          jsonDecode(rawDiag) as Map<String, dynamic>,
+        );
+      } catch (_) {
+        diag = null;
+      }
+    }
     return WalkingSession(
       id: row['id']! as int,
       startedAt: DateTime.fromMillisecondsSinceEpoch(
@@ -216,6 +236,7 @@ class SqliteSessionStorage implements SessionStorage {
       isSimulated: (row['is_simulated']! as int) == 1,
       frames: const <SensorFrame>[],
       metrics: metrics,
+      diagnostics: diag,
     );
   }
 

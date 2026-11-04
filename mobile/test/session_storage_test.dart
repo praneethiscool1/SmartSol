@@ -50,4 +50,44 @@ void main() {
       expect(await storage.fetchSummaries(), isEmpty);
     },
   );
+
+  test('storage preserves diagnostics across save, summaries, and load', () async {
+    final storage = InMemorySessionStorage();
+    await storage.initialize();
+    final startedAt = DateTime(2026, 11, 4, 21, 0, 0);
+    final frames = List<SensorFrame>.generate(5, (index) {
+      return SensorFrame(
+        timestamp: startedAt.add(Duration(milliseconds: index * 20)),
+        sequence: index,
+        loads: const [10, 10, 10, 10, 10, 10, 10, 10],
+      );
+    });
+
+    final session = WalkingSession(
+      id: null,
+      startedAt: startedAt,
+      endedAt: startedAt.add(const Duration(milliseconds: 100)),
+      activeDuration: const Duration(milliseconds: 100),
+      isSimulated: true,
+      frames: frames,
+      metrics: const AnalyticsService().calculate(
+        frames: frames,
+        activeDuration: const Duration(milliseconds: 100),
+      ),
+    );
+
+    final saved = await storage.save(session);
+    expect(saved.diagnostics, isNotNull);
+    expect(saved.diagnostics!.targetFrequencyHz, 50.0);
+    expect(saved.diagnostics!.callbacksExecuted, 5);
+
+    final summaries = await storage.fetchSummaries();
+    expect(summaries.single.diagnostics, isNotNull);
+    expect(summaries.single.diagnostics!.callbacksExecuted, 5);
+
+    final loaded = await storage.load(saved.id!);
+    expect(loaded?.diagnostics, isNotNull);
+    expect(loaded!.diagnostics!.callbacksExecuted, 5);
+    expect(loaded.diagnostics!.intervalStats?.meanIntervalMs, 20.0);
+  });
 }
