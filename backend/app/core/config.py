@@ -26,8 +26,9 @@ class Settings:
         os.getenv("GEMINI_MAX_REQUESTS_PER_MINUTE", "5")
     )
     gemini_max_output_tokens: int = int(
-        os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "700")
+        os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "2048")
     )
+    gemini_thinking_level: str = os.getenv("GEMINI_THINKING_LEVEL", "low")
 
 
 settings = Settings()

@@ -130,6 +130,7 @@ class GeminiService:
                 generation_config={
                     "max_output_tokens": self._settings.gemini_max_output_tokens,
                     "temperature": 0.2,
+                    "thinking_level": self._settings.gemini_thinking_level,
                 },
                 response_mime_type="application/json",
                 response_format={
