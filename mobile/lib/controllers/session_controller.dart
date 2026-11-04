@@ -215,6 +215,23 @@ class SessionController extends ChangeNotifier {
     }
   }
 
+  Future<void> clearAllSessions() async {
+    try {
+      final ids = _history
+          .map((session) => session.id)
+          .whereType<int>()
+          .toList(growable: false);
+      for (final id in ids) {
+        await _repository.delete(id);
+      }
+      _history = <WalkingSession>[];
+      notifyListeners();
+    } catch (error) {
+      _errorMessage = 'Unable to clear session storage: $error';
+      notifyListeners();
+    }
+  }
+
   List<Insight> insightsFor(WalkingSession session) {
     final priorSessions = _history.where(
       (candidate) => candidate.id != session.id,

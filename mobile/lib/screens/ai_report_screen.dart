@@ -6,6 +6,7 @@ import '../models/walking_session.dart';
 import '../services/backend_gateway.dart';
 import '../services/personal_baseline_service.dart';
 import '../services/session_backend_mapper.dart';
+import '../theme/app_theme.dart';
 import '../utils/report_presentation.dart';
 import '../widgets/demo_banner.dart';
 
@@ -528,14 +529,41 @@ class _MessageCard extends StatelessWidget {
   final bool caution;
 
   @override
-  Widget build(BuildContext context) => Card(
-    color: caution ? const Color(0xFFFFF8E8) : null,
-    child: ListTile(
-      leading: Icon(caution ? Icons.info_outline : Icons.insights_outlined),
-      title: title == null
-          ? null
-          : Text(title!, style: const TextStyle(fontWeight: FontWeight.w800)),
-      subtitle: Text(message),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+    return Card(
+      color: caution ? semantic.warningBackground : null,
+      shape: caution
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: semantic.warningBorder),
+            )
+          : null,
+      child: ListTile(
+        leading: Icon(
+          caution ? Icons.info_outline : Icons.insights_outlined,
+          color: caution
+              ? semantic.warningText
+              : Theme.of(context).colorScheme.primary,
+        ),
+        title: title == null
+            ? null
+            : Text(
+                title!,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: caution ? semantic.warningText : null,
+                ),
+              ),
+        subtitle: Text(
+          message,
+          style: TextStyle(
+            color: caution
+                ? semantic.warningText.withValues(alpha: 0.9)
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
 }

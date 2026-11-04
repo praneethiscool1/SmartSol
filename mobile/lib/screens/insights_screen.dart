@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/session_controller.dart';
+import '../theme/app_theme.dart';
 import '../widgets/demo_banner.dart';
 
 class InsightsScreen extends StatelessWidget {
@@ -10,6 +11,8 @@ class InsightsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = context.semanticColors;
+
     return AnimatedBuilder(
       animation: controller,
       builder: (context, child) {
@@ -27,8 +30,11 @@ class InsightsScreen extends StatelessWidget {
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'These statements are generated from saved normalized indices and data-quality flags. They do not diagnose or recommend treatment.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
             ),
             const SizedBox(height: 18),
             if (latest == null)
@@ -45,18 +51,39 @@ class InsightsScreen extends StatelessWidget {
                   .insightsFor(latest)
                   .map(
                     (insight) => Card(
-                      color: insight.caution ? const Color(0xFFFFF8E8) : null,
+                      color: insight.caution ? semantic.warningBackground : null,
+                      shape: insight.caution
+                          ? RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(color: semantic.warningBorder),
+                            )
+                          : null,
                       child: ListTile(
                         leading: Icon(
                           insight.caution
                               ? Icons.info_outline
                               : Icons.auto_awesome_outlined,
+                          color: insight.caution
+                              ? semantic.warningText
+                              : Theme.of(context).colorScheme.primary,
                         ),
                         title: Text(
                           insight.title,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: insight.caution
+                                ? semantic.warningText
+                                : Theme.of(context).colorScheme.onSurface,
+                          ),
                         ),
-                        subtitle: Text(insight.message),
+                        subtitle: Text(
+                          insight.message,
+                          style: TextStyle(
+                            color: insight.caution
+                                ? semantic.warningText.withValues(alpha: 0.9)
+                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                       ),
                     ),
                   ),

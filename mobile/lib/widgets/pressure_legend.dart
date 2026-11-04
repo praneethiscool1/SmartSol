@@ -28,9 +28,24 @@ class PressureLegend extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[Text('0 low'), Text('100 high')],
+          children: <Widget>[
+            Text(
+              '0 low',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+            ),
+            Text(
+              '100 high',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+            ),
+          ],
         ),
       ],
     );

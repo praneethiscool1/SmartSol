@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/sensor_frame.dart';
 import '../models/sensor_zone.dart';
+import '../theme/app_theme.dart';
 
 class SessionChart extends StatelessWidget {
   const SessionChart({super.key, required this.frames, required this.zone});
@@ -17,6 +18,8 @@ class SessionChart extends StatelessWidget {
         child: Center(child: Text('Not enough recorded frames for a chart.')),
       );
     }
+    final semantic = context.semanticColors;
+
     return SizedBox(
       height: 180,
       child: CustomPaint(
@@ -24,6 +27,8 @@ class SessionChart extends StatelessWidget {
           frames: frames,
           zone: zone,
           lineColor: Theme.of(context).colorScheme.primary,
+          gridColor: semantic.chartGrid,
+          labelColor: semantic.chartLabel,
         ),
         child: const SizedBox.expand(),
       ),
@@ -36,11 +41,15 @@ class _SessionChartPainter extends CustomPainter {
     required this.frames,
     required this.zone,
     required this.lineColor,
+    required this.gridColor,
+    required this.labelColor,
   });
 
   final List<SensorFrame> frames;
   final SensorZone zone;
   final Color lineColor;
+  final Color gridColor;
+  final Color labelColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -55,7 +64,7 @@ class _SessionChartPainter extends CustomPainter {
       size.height - top - bottom,
     );
     final grid = Paint()
-      ..color = const Color(0xFFCED9E0)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var index = 0; index <= 4; index++) {
       final y = chart.bottom - chart.height * index / 4;
@@ -86,7 +95,7 @@ class _SessionChartPainter extends CustomPainter {
       final text = TextPainter(
         text: TextSpan(
           text: labels[index],
-          style: const TextStyle(color: Color(0xFF607887), fontSize: 10),
+          style: TextStyle(color: labelColor, fontSize: 10),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -99,5 +108,7 @@ class _SessionChartPainter extends CustomPainter {
   bool shouldRepaint(covariant _SessionChartPainter oldDelegate) =>
       oldDelegate.frames != frames ||
       oldDelegate.zone != zone ||
-      oldDelegate.lineColor != lineColor;
+      oldDelegate.lineColor != lineColor ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.labelColor != labelColor;
 }

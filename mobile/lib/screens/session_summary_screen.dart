@@ -1,9 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/session_controller.dart';
 import '../models/sensor_zone.dart';
 import '../models/walking_session.dart';
 import '../services/backend_gateway.dart';
+import '../services/personal_baseline_service.dart';
+import '../services/session_export_service.dart';
+import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import 'ai_report_screen.dart';
 import '../widgets/demo_banner.dart';
@@ -27,14 +32,163 @@ class SessionSummaryScreen extends StatefulWidget {
 
 class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   SensorZone _selectedZone = SensorZone.heelMedial;
+  final _exportService = const SessionExportService();
+  bool _exporting = false;
+
+  Future<void> _exportCsv() async {
+    setState(() => _exporting = true);
+    try {
+      final file = await _exportService.exportSessionCsv(widget.session);
+      if (!mounted) return;
+      final fileName = file.path.split(Platform.pathSeparator).last;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Exported CSV: $fileName')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Export failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _exportJson() async {
+    setState(() => _exporting = true);
+    try {
+      final prior = widget.controller.history.where(
+        (s) => s.id != widget.session.id,
+      );
+      final baseline = const PersonalBaselineService().compareMeanLoad(
+        widget.session,
+        prior,
+      );
+      final file = await _exportService.exportSessionJson(
+        widget.session,
+        baselineComparison: baseline,
+      );
+      if (!mounted) return;
+      final fileName = file.path.split(Platform.pathSeparator).last;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Exported JSON: $fileName')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Export failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _showExportSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Export Session Data',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Share or archive plantar pressure data with clinical disclaimer preserved.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.table_chart_outlined),
+                ),
+                title: const Text(
+                  'CSV Export (Raw frames & loads)',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Standard spreadsheet format with ISO timestamps, 8 zone indices, and data flags.',
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _exportCsv();
+                },
+              ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.data_object_outlined),
+                ),
+                title: const Text(
+                  'JSON Export (Full report & analysis)',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Complete structured object including summary metrics, gait cycles, and baseline comparison.',
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _exportJson();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
     final metrics = session.metrics;
     final insights = widget.controller.insightsFor(session);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Session summary')),
+      appBar: AppBar(
+        title: const Text('Session summary'),
+        actions: <Widget>[
+          if (_exporting)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.share_outlined),
+              tooltip: 'Export session',
+              onPressed: _showExportSheet,
+            ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -49,25 +203,42 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             const SizedBox(height: 4),
             Text(
               'Completed locally • ${formatDuration(session.activeDuration)} active duration',
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                icon: const Icon(Icons.auto_awesome_outlined),
-                label: const Text('Open SmartSol AI report'),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (context) => AiReportScreen(
-                      controller: widget.controller,
-                      session: session,
-                      backend: widget.backend,
-                    ),
-                  ),
-                ),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 16),
+
+            // Actions row: AI Report & Export
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                    label: const Text('AI report'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (context) => AiReportScreen(
+                          controller: widget.controller,
+                          session: session,
+                          backend: widget.backend,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: const Text('Export data'),
+                    onPressed: _showExportSheet,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+
             Wrap(
               spacing: 10,
               runSpacing: 10,
@@ -127,7 +298,9 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     const SizedBox(height: 4),
                     Text(
                       'Normalized load index (0–100), not calibrated pressure.',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                     ),
                   ],
                 ),
@@ -167,13 +340,12 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 children: SensorZone.values
                     .map(
                       (zone) => ListTile(
-                        dense: true,
                         title: Text(zone.label),
                         subtitle: Text(
-                          'min ${metrics.minimumByZone[zone]!.toStringAsFixed(1)} • max ${metrics.maximumByZone[zone]!.toStringAsFixed(1)}',
+                          'Min: ${formatLoad(metrics.minimumByZone[zone] ?? 0)} • Max: ${formatLoad(metrics.maximumByZone[zone] ?? 0)}',
                         ),
                         trailing: Text(
-                          metrics.averageByZone[zone]!.toStringAsFixed(1),
+                          formatLoad(metrics.averageByZone[zone] ?? 0),
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
@@ -190,18 +362,44 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             const SizedBox(height: 8),
             ...insights.map(
               (insight) => Card(
-                color: insight.caution ? const Color(0xFFFFF8E8) : null,
+                color: insight.caution
+                    ? context.semanticColors.warningBackground
+                    : null,
+                shape: insight.caution
+                    ? RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: context.semanticColors.warningBorder,
+                        ),
+                      )
+                    : null,
                 child: ListTile(
                   leading: Icon(
                     insight.caution
                         ? Icons.info_outline
                         : Icons.auto_awesome_outlined,
+                    color: insight.caution
+                        ? context.semanticColors.warningText
+                        : Theme.of(context).colorScheme.primary,
                   ),
                   title: Text(
                     insight.title,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: insight.caution
+                          ? context.semanticColors.warningText
+                          : null,
+                    ),
                   ),
-                  subtitle: Text(insight.message),
+                  subtitle: Text(
+                    insight.message,
+                    style: TextStyle(
+                      color: insight.caution
+                          ? context.semanticColors.warningText
+                              .withValues(alpha: 0.9)
+                          : null,
+                    ),
+                  ),
                 ),
               ),
             ),

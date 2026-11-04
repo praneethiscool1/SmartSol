@@ -1,20 +1,29 @@
 import 'package:flutter/material.dart';
 
 import 'controllers/session_controller.dart';
+import 'controllers/theme_controller.dart';
 import 'models/walking_session.dart';
-import 'services/backend_client.dart';
-import 'services/backend_gateway.dart';
 import 'screens/history_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
 import 'screens/live_session_screen.dart';
 import 'screens/session_summary_screen.dart';
+import 'screens/settings_screen.dart';
+import 'services/backend_client.dart';
+import 'services/backend_gateway.dart';
+import 'theme/app_theme.dart';
 
 class SmartSolApp extends StatefulWidget {
-  const SmartSolApp({super.key, required this.controller, this.backend});
+  const SmartSolApp({
+    super.key,
+    required this.controller,
+    this.backend,
+    this.themeController,
+  });
 
   final SessionController controller;
   final BackendGateway? backend;
+  final ThemeController? themeController;
 
   @override
   State<SmartSolApp> createState() => _SmartSolAppState();
@@ -22,11 +31,14 @@ class SmartSolApp extends StatefulWidget {
 
 class _SmartSolAppState extends State<SmartSolApp> {
   late final BackendGateway _backend;
+  late final ThemeController _themeController;
 
   @override
   void initState() {
     super.initState();
     _backend = widget.backend ?? BackendClient();
+    _themeController = widget.themeController ?? ThemeController();
+    _themeController.initialize();
     widget.controller.initialize();
   }
 
@@ -38,40 +50,32 @@ class _SmartSolAppState extends State<SmartSolApp> {
 
   @override
   Widget build(BuildContext context) {
-    const primary = Color(0xFF126A6B);
-    return MaterialApp(
-      title: 'SmartSol',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: primary,
-          brightness: Brightness.light,
-          primary: primary,
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF7FAFB),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+    return AnimatedBuilder(
+      animation: _themeController,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'SmartSol',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: _themeController.themeMode,
+          home: AnimatedBuilder(
+            animation: widget.controller,
+            builder: (context, child) {
+              if (widget.controller.isLoading) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              return SmartSolShell(
+                controller: widget.controller,
+                backend: _backend,
+                themeController: _themeController,
+              );
+            },
           ),
-        ),
-      ),
-      home: AnimatedBuilder(
-        animation: widget.controller,
-        builder: (context, child) {
-          if (widget.controller.isLoading) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
-          return SmartSolShell(
-            controller: widget.controller,
-            backend: _backend,
-          );
-        },
-      ),
+        );
+      },
     );
   }
 }
@@ -81,10 +85,12 @@ class SmartSolShell extends StatefulWidget {
     super.key,
     required this.controller,
     required this.backend,
+    required this.themeController,
   });
 
   final SessionController controller;
   final BackendGateway backend;
+  final ThemeController themeController;
 
   @override
   State<SmartSolShell> createState() => _SmartSolShellState();
@@ -132,6 +138,18 @@ class _SmartSolShellState extends State<SmartSolShell> {
     );
   }
 
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => SettingsScreen(
+          themeController: widget.themeController,
+          sessionController: widget.controller,
+          backend: widget.backend,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
@@ -139,10 +157,12 @@ class _SmartSolShellState extends State<SmartSolShell> {
         controller: widget.controller,
         onOpenLiveSession: _openLiveSession,
         onOpenSession: _openSession,
+        onNavigateToTab: (index) => setState(() => _selectedIndex = index),
       ),
       HistoryScreen(controller: widget.controller, onOpenSession: _openSession),
       InsightsScreen(controller: widget.controller),
     ];
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -150,6 +170,13 @@ class _SmartSolShellState extends State<SmartSolShell> {
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         centerTitle: false,
+        actions: <Widget>[
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Settings',
+            onPressed: _openSettings,
+          ),
+        ],
       ),
       body: IndexedStack(index: _selectedIndex, children: pages),
       bottomNavigationBar: NavigationBar(

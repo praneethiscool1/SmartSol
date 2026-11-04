@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../models/sensor_frame.dart';
 import '../models/sensor_zone.dart';
+import '../theme/app_theme.dart';
 
 class FootPressureMap extends StatelessWidget {
   const FootPressureMap({super.key, required this.frame});
@@ -13,12 +14,20 @@ class FootPressureMap extends StatelessWidget {
   Widget build(BuildContext context) {
     final values =
         frame?.loads ?? List<double>.filled(SensorZone.values.length, 0);
+    final semantic = context.semanticColors;
+    final textColor = Theme.of(context).colorScheme.onSurface;
+
     return Semantics(
       label: 'Eight-zone plantar visualization using normalized load indices',
       child: AspectRatio(
         aspectRatio: 0.67,
         child: CustomPaint(
-          painter: _FootPressurePainter(values),
+          painter: _FootPressurePainter(
+            values: values,
+            silhouetteFill: semantic.footSilhouetteFill,
+            silhouetteStroke: semantic.footSilhouetteStroke,
+            labelTextColor: textColor,
+          ),
           child: const SizedBox.expand(),
         ),
       ),
@@ -27,9 +36,17 @@ class FootPressureMap extends StatelessWidget {
 }
 
 class _FootPressurePainter extends CustomPainter {
-  _FootPressurePainter(this.values);
+  _FootPressurePainter({
+    required this.values,
+    required this.silhouetteFill,
+    required this.silhouetteStroke,
+    required this.labelTextColor,
+  });
 
   final List<double> values;
+  final Color silhouetteFill;
+  final Color silhouetteStroke;
+  final Color labelTextColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -87,13 +104,13 @@ class _FootPressurePainter extends CustomPainter {
       )
       ..close();
 
-    canvas.drawPath(foot, Paint()..color = const Color(0xFFEAF2F7));
+    canvas.drawPath(foot, Paint()..color = silhouetteFill);
     canvas.drawPath(
       foot,
       Paint()
-        ..color = const Color(0xFF7D95A5)
+        ..color = silhouetteStroke
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2,
+        ..strokeWidth = 2.0,
     );
 
     final zones = <_ZonePlacement>[
@@ -129,7 +146,7 @@ class _FootPressurePainter extends CustomPainter {
         text: TextSpan(
           text: SensorZone.values[index].shortLabel,
           style: TextStyle(
-            color: value > 0.55 ? Colors.white : const Color(0xFF17344A),
+            color: value > 0.55 ? Colors.white : labelTextColor,
             fontSize: width * 0.032,
             fontWeight: FontWeight.w700,
           ),
@@ -171,7 +188,10 @@ class _FootPressurePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FootPressurePainter oldDelegate) =>
-      !listEquals(values, oldDelegate.values);
+      !listEquals(values, oldDelegate.values) ||
+      silhouetteFill != oldDelegate.silhouetteFill ||
+      silhouetteStroke != oldDelegate.silhouetteStroke ||
+      labelTextColor != oldDelegate.labelTextColor;
 }
 
 class _ZonePlacement {
