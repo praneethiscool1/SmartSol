@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../controllers/session_controller.dart';
 import '../models/walking_session.dart';
+import '../services/personal_baseline_service.dart';
 import '../utils/formatters.dart';
 import '../widgets/demo_banner.dart';
+import 'session_comparison_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
@@ -40,36 +42,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
         )
         .toList(growable: false);
     if (selected.length != 2) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Demo session comparison'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            _ComparisonRow(
-              label: 'Active duration',
-              left: formatDuration(selected[0].activeDuration),
-              right: formatDuration(selected[1].activeDuration),
-            ),
-            _ComparisonRow(
-              label: 'Estimated steps',
-              left: '${selected[0].metrics.estimatedSteps}',
-              right: '${selected[1].metrics.estimatedSteps}',
-            ),
-            _ComparisonRow(
-              label: 'Mean load',
-              left: formatLoad(selected[0].metrics.meanLoad),
-              right: formatLoad(selected[1].metrics.meanLoad),
-            ),
-          ],
+
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => SessionComparisonScreen(
+          sessionA: selected[0],
+          sessionB: selected[1],
+          history: widget.controller.history,
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
@@ -86,7 +66,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: <Widget>[
               const DemoBanner(compact: true),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+
+              // Historical Consistency Overview
+              if (sessions.isNotEmpty) ...<Widget>[
+                _HistoricalOverviewCard(sessions: sessions),
+                const SizedBox(height: 14),
+              ],
+
               Row(
                 children: <Widget>[
                   Expanded(
@@ -218,40 +205,199 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 }
 
-class _ComparisonRow extends StatelessWidget {
-  const _ComparisonRow({
-    required this.label,
-    required this.left,
-    required this.right,
-  });
+class _HistoricalOverviewCard extends StatelessWidget {
+  const _HistoricalOverviewCard({required this.sessions});
 
-  final String label;
-  final String left;
-  final String right;
+  final List<WalkingSession> sessions;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    final totalDurationMs = sessions.fold<int>(
+      0,
+      (sum, s) => sum + s.activeDuration.inMilliseconds,
+    );
+    final totalDuration = Duration(milliseconds: totalDurationMs);
+
+    final cadences = sessions
+        .map((s) => s.metrics.cadenceStepsPerMinute)
+        .whereType<double>()
+        .toList(growable: false);
+    final avgCadence = cadences.isNotEmpty
+        ? cadences.reduce((a, b) => a + b) / cadences.length
+        : null;
+
+    final avgLoad = sessions.isNotEmpty
+        ? sessions.map((s) => s.metrics.meanLoad).reduce((a, b) => a + b) /
+            sessions.length
+        : 0.0;
+
+    final isSim = sessions.isEmpty || sessions.last.isSimulated;
+    final baseline = const PersonalBaselineService().build(
+      sessions,
+      isSimulated: isSim,
+    );
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    Icons.analytics_outlined,
+                    size: 18,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Historical consistency overview',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${sessions.length} total recorded session${sessions.length == 1 ? "" : "s"}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: baseline.isEstablished
+                        ? colorScheme.primaryContainer
+                        : colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        baseline.isEstablished
+                            ? Icons.verified_user_outlined
+                            : Icons.hourglass_top_outlined,
+                        size: 13,
+                        color: baseline.isEstablished
+                            ? colorScheme.primary
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        baseline.isEstablished
+                            ? 'Baseline set'
+                            : '${baseline.sessionCount}/5 baseline',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: baseline.isEstablished
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // 3-Metric Summary Row
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _metricTile(
+                    context,
+                    label: 'Total time',
+                    value: formatDuration(totalDuration),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _metricTile(
+                    context,
+                    label: 'Avg cadence',
+                    value: avgCadence != null
+                        ? '${avgCadence.toStringAsFixed(0)} spm'
+                        : 'Unavailable',
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _metricTile(
+                    context,
+                    label: 'Historical mean',
+                    value: avgLoad.toStringAsFixed(1),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metricTile(
+    BuildContext context, {
+    required String label,
+    required String value,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Expanded(child: Text(label)),
-          SizedBox(
-            width: 72,
-            child: Text(
-              left,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 10,
             ),
+            overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 72,
-            child: Text(
-              right,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              fontFamily: 'monospace',
+              fontSize: 11.5,
             ),
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),

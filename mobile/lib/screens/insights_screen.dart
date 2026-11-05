@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controllers/session_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/longitudinal_trend_chart.dart';
 
 class InsightsScreen extends StatelessWidget {
   const InsightsScreen({super.key, required this.controller});
@@ -24,6 +25,11 @@ class InsightsScreen extends StatelessWidget {
           children: <Widget>[
             const DemoBanner(),
             const SizedBox(height: 18),
+
+            // Longitudinal Trends Section
+            LongitudinalTrendChart(history: controller.history),
+            const SizedBox(height: 20),
+
             Text(
               'Evidence-grounded explanations',
               style: Theme.of(context).textTheme.headlineSmall

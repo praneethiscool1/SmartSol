@@ -26,6 +26,11 @@ class PersonalBaselineService {
             (session) => session.metrics.regionalLoadIndices['Rearfoot'] ?? 0,
           )
           .toList(),
+      'Midfoot load index': eligible
+          .map(
+            (session) => session.metrics.regionalLoadIndices['Midfoot'] ?? 0,
+          )
+          .toList(),
       'Forefoot load index': eligible
           .map(
             (session) => session.metrics.regionalLoadIndices['Forefoot'] ?? 0,
@@ -50,11 +55,30 @@ class PersonalBaselineService {
     WalkingSession session,
     Iterable<WalkingSession> priorSessions,
   ) {
+    return compareMetric(session, 'Mean load index', priorSessions);
+  }
+
+  BaselineComparison? compareMetric(
+    WalkingSession session,
+    String metricName,
+    Iterable<WalkingSession> priorSessions,
+  ) {
     final baseline = build(priorSessions, isSimulated: session.isSimulated);
-    if (!baseline.isEstablished) return null;
-    final metric = baseline.metrics['Mean load index'];
+    return compareValueWithBaseline(
+      _extractMetricValue(session, metricName),
+      metricName,
+      baseline,
+    );
+  }
+
+  BaselineComparison? compareValueWithBaseline(
+    double? value,
+    String metricName,
+    PersonalBaseline baseline,
+  ) {
+    if (value == null || !baseline.isEstablished) return null;
+    final metric = baseline.metrics[metricName];
     if (metric == null || metric.sessionCount == 0) return null;
-    final value = session.metrics.meanLoad;
     final difference = metric.mean == 0
         ? null
         : (value - metric.mean) / metric.mean * 100;
@@ -68,6 +92,17 @@ class PersonalBaselineService {
       percentDifference: difference,
       standardDeviationsFromBaseline: zScore,
     );
+  }
+
+  double? _extractMetricValue(WalkingSession session, String metricName) {
+    return switch (metricName) {
+      'Mean load index' => session.metrics.meanLoad,
+      'Rearfoot load index' => session.metrics.regionalLoadIndices['Rearfoot'],
+      'Midfoot load index' => session.metrics.regionalLoadIndices['Midfoot'],
+      'Forefoot load index' => session.metrics.regionalLoadIndices['Forefoot'],
+      'Cadence estimate' => session.metrics.gaitAnalysis.estimatedCadenceSpm,
+      _ => null,
+    };
   }
 
   BaselineMetric _metric(String name, List<double> samples) {
