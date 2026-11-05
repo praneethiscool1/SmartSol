@@ -238,9 +238,12 @@ class GaitPhaseCard extends StatelessWidget {
         _PhaseLegendRow(
           color: midStanceColor,
           phaseName: 'Mid-stance',
-          phaseSubtext: 'Flat-foot weight bearing',
+          phaseSubtext: avgMidStanceMs.round() > 0
+              ? 'Flat-foot weight bearing'
+              : 'Not independently detected by single-peak model',
           durationMs: avgMidStanceMs.round(),
           percentage: midStancePct,
+          valueText: avgMidStanceMs.round() > 0 ? null : 'Not detected',
         ),
         const SizedBox(height: 6),
         _PhaseLegendRow(
@@ -313,6 +316,7 @@ class _PhaseLegendRow extends StatelessWidget {
     required this.phaseSubtext,
     required this.durationMs,
     required this.percentage,
+    this.valueText,
   });
 
   final Color color;
@@ -320,6 +324,7 @@ class _PhaseLegendRow extends StatelessWidget {
   final String phaseSubtext;
   final int durationMs;
   final double percentage;
+  final String? valueText;
 
   @override
   Widget build(BuildContext context) {
@@ -359,11 +364,12 @@ class _PhaseLegendRow extends StatelessWidget {
           ),
         ),
         Text(
-          '$durationMs ms (${percentage.toStringAsFixed(1)}%)',
+          valueText ?? '$durationMs ms (${percentage.toStringAsFixed(1)}%)',
           style: theme.textTheme.bodySmall?.copyWith(
             fontWeight: FontWeight.w700,
-            fontFamily: 'monospace',
+            fontFamily: valueText != null ? null : 'monospace',
             fontSize: 12,
+            color: valueText != null ? colorScheme.onSurfaceVariant : null,
           ),
         ),
       ],

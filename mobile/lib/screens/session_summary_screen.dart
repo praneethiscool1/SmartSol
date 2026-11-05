@@ -18,6 +18,7 @@ import '../widgets/gait_phase_card.dart';
 import '../widgets/session_chart.dart';
 import '../widgets/zone_distribution_card.dart';
 import 'ai_report_screen.dart';
+import 'session_replay_screen.dart';
 
 enum PlantarDisplayMode {
   heatmap,
@@ -394,12 +395,22 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 ),
               ),
             )
-          else
+          else ...<Widget>[
+            IconButton(
+              icon: const Icon(Icons.play_circle_outline),
+              tooltip: 'Replay session',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => SessionReplayScreen(session: session),
+                ),
+              ),
+            ),
             IconButton(
               icon: const Icon(Icons.share_outlined),
               tooltip: 'Export session',
               onPressed: _showExportSheet,
             ),
+          ],
         ],
       ),
       body: SafeArea(
@@ -423,7 +434,20 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Actions row: AI Report & Export
+            // Actions: Replay Session, AI Report & Export
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.play_circle_outline, size: 20),
+                label: const Text('Replay session recording'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (context) => SessionReplayScreen(session: session),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             Row(
               children: <Widget>[
                 Expanded(

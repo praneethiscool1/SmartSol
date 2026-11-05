@@ -295,6 +295,14 @@ void main() {
       expect(find.text('Mid-stance'), findsOneWidget);
       expect(find.text('Unloading'), findsOneWidget);
 
+      // Verify mid-stance is presented honestly as not independently detected
+      // rather than showing an artificial "0 ms (0.0%)"
+      expect(find.text('Not detected'), findsOneWidget);
+      expect(
+        find.text('Not independently detected by single-peak model'),
+        findsOneWidget,
+      );
+
       // Duration & percentage check: avg loading = (300 + 350)/2 = 325 ms
       expect(find.textContaining('325 ms'), findsOneWidget);
 
