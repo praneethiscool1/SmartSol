@@ -1,5 +1,8 @@
 # SmartSol AI — Phase 3 architecture
 
+> [!NOTE]
+> This document records the historical Phase 3 design decisions. For the current, canonical architectural specification of SmartSol, see [docs/architecture.md](architecture.md).
+
 ## Current offline foundation
 
 The mobile application remains the source of truth for raw session frames and

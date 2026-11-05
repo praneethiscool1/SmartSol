@@ -1,75 +1,122 @@
-# Gemini explanations for SmartSol (development phase)
+# Gemini Explanations Configuration & Privacy Guide
 
-SmartSol's local analytics and rule-engine report work without Gemini. Gemini is an optional cloud service that turns a **validated simulated session summary** into plain-language educational text. It is not a diagnosis, measurement, or trained ML prediction.
+SmartSol's deterministic local analytics, Centre-of-Load calculations, and backend rule engine function entirely without cloud connectivity. Google Gemini is an **optional** cloud explanation service that translates validated simulated session summaries into plain-language educational feedback.
 
-## 1. Get an API key
+> [!IMPORTANT]
+> **Safety & Medical Disclaimer**  
+> Gemini outputs are for educational explanation only. They are **not** clinical diagnoses, medical assessments, or treatment plans. Gemini access is strictly restricted to **simulated demonstration sessions**; physical hardware sessions are rejected before any cloud transmission.
 
-1. Open [Google AI Studio](https://aistudio.google.com/apikey).
-2. Create an API key for a project you control.
-3. Do not paste that key into Flutter, ChatGPT, source code, or a Git-tracked file.
+---
 
-## 2. Configure the local backend
+## 1. Environment Configuration Overview
 
-Open `D:\Storage\Codex\SmartSol\backend\.env` in a local editor and set only the value after `GEMINI_API_KEY=`:
+All Gemini configuration is managed on the local FastAPI backend. **Never embed API keys in Flutter or client code.**
 
-```text
-GEMINI_API_KEY=your_key_here
+### Environment Variables Reference
+
+| Variable | Required | Default | Purpose |
+| :--- | :---: | :--- | :--- |
+| `GEMINI_API_KEY` | Optional | *Empty* | Your Google AI Studio API key. If omitted, SmartSol operates completely offline using local rule engines. |
+| `GEMINI_MODEL` | Optional | `gemini-3.6-flash` | The Gemini model identifier. The application is configured and verified with `gemini-3.6-flash`. |
+| `GEMINI_REQUEST_TIMEOUT_SECONDS` | Optional | `60` | Upstream HTTP timeout for the Gemini Interactions API request. |
+| `GEMINI_MAX_REQUESTS_PER_MINUTE`| Optional | `5` | Local rate-limiting to protect developer quota. |
+| `GEMINI_MAX_OUTPUT_TOKENS` | Optional | `2048` | Maximum output token ceiling for structured JSON response. |
+| `GEMINI_THINKING_LEVEL` | Optional | `low` | Model thinking level parameter (`low` for responsive structured JSON). |
+
+---
+
+## 2. Step-by-Step Setup
+
+### Step 1: Obtain a Gemini API Key
+1. Visit [Google AI Studio](https://aistudio.google.com/apikey).
+2. Create or copy an API key associated with your Google Cloud / Google AI project.
+3. Keep this key confidential. Do not commit it to version control.
+
+### Step 2: Configure `backend/.env`
+In your local repository, create or edit `backend/.env` (copied from `backend/.env.example`):
+
+```ini
+# backend/.env
+SMARTSOL_HOST=0.0.0.0
+SMARTSOL_PORT=8000
+SMARTSOL_REQUEST_TIMEOUT_SECONDS=10
+SMARTSOL_MAX_ANALYSES_PER_MINUTE=30
+
+GEMINI_API_KEY=your_actual_api_key_here
 GEMINI_MODEL=gemini-3.6-flash
+GEMINI_REQUEST_TIMEOUT_SECONDS=60
+GEMINI_MAX_REQUESTS_PER_MINUTE=5
+GEMINI_MAX_OUTPUT_TOKENS=2048
+GEMINI_THINKING_LEVEL=low
 ```
 
-The `.env` file is ignored by Git. `GEMINI_MODEL` is configurable, but this phase starts with the stable `gemini-3.6-flash` model. Never share the completed `.env` file.
+> [!TIP]
+> **Git Protection Confirmed:**  
+> Both `.env` and `backend/.env` are explicitly excluded by `.gitignore`. You can verify this by running:
+> ```powershell
+> git check-ignore backend/.env
+> ```
 
-## 3. Start FastAPI
-
-In Windows PowerShell:
-
+### Step 3: Start the Backend & Verify Health
+Start the FastAPI backend:
 ```powershell
-cd D:\Storage\Codex\SmartSol
-& .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-Check configuration without exposing the key:
-
+Verify that the backend recognizes the key without exposing it:
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/api/v1/ai/status
 ```
-
-`configured: true` confirms the backend loaded a non-empty key. It does not claim the selected model is accessible yet.
-
-## 4. Connect the Moto G57 Power
-
-With USB debugging enabled and the phone connected:
-
-```powershell
-D:\Storage\AndroidSDK\platform-tools\adb.exe devices
-D:\Storage\AndroidSDK\platform-tools\adb.exe reverse tcp:8000 tcp:8000
-cd D:\Storage\Codex\SmartSol\mobile
-D:\Storage\flutter\bin\flutter.bat run
+*Expected response:*
+```json
+{
+  "configured": true,
+  "model": "gemini-3.6-flash",
+  "detail": "Gemini is configured for simulated demonstration summaries only."
+}
 ```
 
-The phone uses `http://127.0.0.1:8000` through ADB reverse. An Android emulator normally uses `http://10.0.2.2:8000`; a hosted backend must use its own HTTPS URL through `--dart-define=SMARTSOL_BACKEND_URL=...`.
+---
 
-## 5. Test Gemini once, deliberately
+## 3. Privacy, Consent, and Data Boundaries
 
-1. Start a simulated session and save it.
-2. Open its **SmartSol AI report**.
-3. First allow local backend analysis, then request the normal backend report.
-4. Read the separate Gemini consent statement and tick it only if you agree.
-5. Select **Generate Gemini explanation**.
+SmartSol enforces a strict privacy firewall between client data and cloud processing:
 
-A successful response is the controlled real model-access check for the configured API key and `GEMINI_MODEL`. The screen labels it as Gemini-generated and simulated. If it fails, the normal local report remains available.
+```mermaid
+flowchart TD
+    RawData["Raw Sensor Frames (50 Hz)\n• Sequences, Timestamps\n• 8-Zone Discrete Readings"]
+    MobileStore[("Local SQLite Database\n(Schema v3)")]
+    SummaryMetrics["Session Summary Metrics\n• 8-Zone Averages\n• Step Count & Cadence\n• Stance Durations"]
+    LocalBackend["FastAPI Backend\n(Deterministic Rule Engine)"]
+    GeminiCloud["Google Gemini API\n(gemini-3.6-flash)"]
 
-## Privacy, use, and limits
+    RawData --> MobileStore
+    MobileStore --> SummaryMetrics
 
-- This phase sends simulated summaries only. Physical sensor sessions are rejected before any Gemini call.
-- The backend sends eight-zone normalized indices, duration, quality flags, optional validated gait/baseline metrics, and the existing rule-engine report. It does not send raw frames, names, phone numbers, device identifiers, or API keys.
-- The Interactions API call uses `store=false`, a 20-second timeout, a 700-token output limit, and a local five-request-per-minute limit by default.
-- Inspect usage and quota in [Google AI Studio Usage](https://aistudio.google.com/usage). A quota or provider error is shown safely; no key is returned to Flutter.
-- You can leave Gemini unconfigured or decline consent. SmartSol continues with local analytics and the backend rule engine.
+    SummaryMetrics -->|User Consent 1:\n'Analyze with local backend'| LocalBackend
+    RawData -.-x|NEVER TRANSMITTED| LocalBackend
 
-## API endpoints
+    LocalBackend -->|User Consent 2:\n'Explain with Gemini Cloud AI'\n+ SIMULATED ONLY CHECK| GeminiCloud
+    SummaryMetrics -.-x|REJECTED IF PHYSICAL| GeminiCloud
+```
 
-- `GET /api/v1/ai/status` — reports configuration state and model name without exposing the key.
-- `POST /api/v1/ai/explain-session` — requires existing local-backend consent, separate cloud-processing consent, and a validated simulated session summary.
+### Safety & Isolation Rules
+1. **Zero Raw Frames:** Raw time-series frames ($1,700+$ samples per 35s session) remain strictly on the phone. Only high-level summary metrics (mean zone loads, cadence, step count) are passed to the backend.
+2. **Double-Consent Architecture:**
+   - *Consent Level 1 (`consent_to_transmit`):* Transmits summary metrics to the local FastAPI backend.
+   - *Consent Level 2 (`consent_to_cloud_processing`):* Separate explicit checkbox in the UI before calling Gemini.
+3. **Simulated Data Restriction:** The endpoint `POST /api/v1/ai/explain-session` verifies `data_source == "simulated"`. Physical recordings trigger an immediate `403 Forbidden` rejection before any network call to Google.
+4. **No Training Retention (`store=false`):** Calls to the Gemini Interactions API explicitly set `store=False`, ensuring user session summaries are not stored or used to train Google models.
+5. **Zero PII:** Summaries contain no names, IP addresses, device identifiers, or GPS coordinates.
 
-The endpoint does not accept raw sensor frames or arbitrary user medical claims. It calculates the rule-engine report again from the validated summary before asking Gemini for a structured explanation.
+---
+
+## 4. Testing the Gemini Flow from Mobile
+
+1. Launch the Android app (`flutter run`) with port forwarding enabled (`adb reverse tcp:8000 tcp:8000`).
+2. Start and complete a simulated walking session (e.g., 30+ seconds).
+3. On the **Session Summary** screen, tap **AI report**.
+4. Tap **Request local backend analysis** (Consent Level 1).
+5. Tick the **Send summary to Google Gemini** checkbox (Consent Level 2).
+6. Tap **Generate Gemini explanation**.
+7. The app displays structured educational sections (Key Observations, Biomechanical Context, Things to Monitor) clearly badged as *Gemini-generated* and *Simulated Demonstration*.
