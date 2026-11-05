@@ -6,13 +6,23 @@ import '../controllers/session_controller.dart';
 import '../models/sensor_zone.dart';
 import '../models/walking_session.dart';
 import '../services/backend_gateway.dart';
+import '../services/centre_of_load_service.dart';
 import '../services/personal_baseline_service.dart';
 import '../services/session_export_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
-import 'ai_report_screen.dart';
+import '../widgets/baseline_summary_card.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/foot_pressure_map.dart';
+import '../widgets/gait_phase_card.dart';
 import '../widgets/session_chart.dart';
+import '../widgets/zone_distribution_card.dart';
+import 'ai_report_screen.dart';
+
+enum PlantarDisplayMode {
+  heatmap,
+  trajectory,
+}
 
 class SessionSummaryScreen extends StatefulWidget {
   const SessionSummaryScreen({
@@ -34,6 +44,41 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   SensorZone _selectedZone = SensorZone.heelMedial;
   final _exportService = const SessionExportService();
   bool _exporting = false;
+
+  PlantarDisplayMode _plantarMode = PlantarDisplayMode.heatmap;
+
+  // Cached aggregates calculated once to avoid per-rebuild computation
+  late List<double> _averageLoads;
+  late List<CentreOfLoadPoint> _colTrajectory;
+
+  @override
+  void initState() {
+    super.initState();
+    _computeAggregates();
+  }
+
+  @override
+  void didUpdateWidget(covariant SessionSummaryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session.id != widget.session.id) {
+      _computeAggregates();
+    }
+  }
+
+  void _computeAggregates() {
+    final session = widget.session;
+    _averageLoads = SensorZone.values
+        .map((z) => (session.metrics.averageByZone[z] ?? 0.0).clamp(0.0, 100.0))
+        .toList(growable: false);
+
+    const colService = CentreOfLoadService();
+    final cycles = session.metrics.gaitAnalysis.cycles;
+    _colTrajectory = colService.computeAveragedCycleTrajectory(
+          frames: session.frames,
+          cycles: cycles,
+        ) ??
+        colService.computeTrajectory(session.frames).points;
+  }
 
   void _showFeedback(String message, {bool isError = false}) {
     if (!mounted) return;
@@ -331,6 +376,8 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     final session = widget.session;
     final metrics = session.metrics;
     final insights = widget.controller.insightsFor(session);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -363,14 +410,15 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             const SizedBox(height: 18),
             Text(
               formatSessionDate(session.startedAt),
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
               'Completed locally • ${formatDuration(session.activeDuration)} active duration',
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 16),
@@ -405,6 +453,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             ),
             const SizedBox(height: 18),
 
+            // Top Quick Summary Metric Cards
             Wrap(
               spacing: 10,
               runSpacing: 10,
@@ -437,13 +486,233 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
               ],
             ),
             const SizedBox(height: 22),
+
+            // ─── 1. PLANTAR LOAD & CENTRE-OF-LOAD VISUALIZATION ─────────
             Text(
-              'Recorded signal',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800),
+              'Plantar Pressure & Load Tracking',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 8),
             Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          _plantarMode == PlantarDisplayMode.heatmap
+                              ? 'Average Plantar Heatmap'
+                              : 'Estimated Centre of Load (CoL)',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          _plantarMode == PlantarDisplayMode.heatmap
+                              ? 'Session-average 8-zone distribution'
+                              : 'Stance progression trajectory',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<PlantarDisplayMode>(
+                            style: ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: WidgetStateProperty.all(
+                                theme.textTheme.labelSmall?.copyWith(fontSize: 11),
+                              ),
+                            ),
+                            segments: const <ButtonSegment<PlantarDisplayMode>>[
+                              ButtonSegment<PlantarDisplayMode>(
+                                value: PlantarDisplayMode.heatmap,
+                                label: Text('Heatmap'),
+                                icon: Icon(Icons.grain_outlined, size: 14),
+                              ),
+                              ButtonSegment<PlantarDisplayMode>(
+                                value: PlantarDisplayMode.trajectory,
+                                label: Text('Trajectory'),
+                                icon: Icon(Icons.alt_route_outlined, size: 14),
+                              ),
+                            ],
+                            selected: <PlantarDisplayMode>{_plantarMode},
+                            onSelectionChanged: (selection) {
+                              setState(() => _plantarMode = selection.first);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Plantar visualization
+                    Center(
+                      child: SizedBox(
+                        height: 250,
+                        child: FootPressureMap(
+                          loads: _averageLoads,
+                          colTrajectory: _colTrajectory,
+                          showTrajectory:
+                              _plantarMode == PlantarDisplayMode.trajectory,
+                          showHeatmap: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Legend when trajectory mode is active
+                    if (_plantarMode == PlantarDisplayMode.trajectory) ...<Widget>[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: colorScheme.outlineVariant
+                                .withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceAround,
+                          spacing: 12,
+                          runSpacing: 6,
+                          children: <Widget>[
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF16A34A),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Heel contact (Start)',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Container(
+                                  width: 14,
+                                  height: 3,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF0D9488),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Centroid path',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFEA580C),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Toe-off (End)',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Estimated from eight normalized zone indices. Demonstrates simulated stance progression; not a clinically validated laboratory Centre of Pressure.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ] else ...<Widget>[
+                      Text(
+                        'Session-average normalized load intensity across each discrete foot zone (0–100 index).',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // ─── 2. EIGHT-ZONE LOADING DISTRIBUTION CARD ───────────────
+            ZoneDistributionCard(averageByZone: metrics.averageByZone),
+            const SizedBox(height: 20),
+
+            // ─── 3. GAIT PHASE BREAKDOWN CARD ──────────────────────────
+            GaitPhaseCard(gaitAnalysis: metrics.gaitAnalysis),
+            const SizedBox(height: 20),
+
+            // ─── 4. PERSONAL BASELINE COMPARISON CARD ──────────────────
+            BaselineSummaryCard(
+              session: session,
+              history: widget.controller.history,
+            ),
+            const SizedBox(height: 20),
+
+            // ─── 5. RECORDED SIGNAL TIME SERIES ────────────────────────
+            Text(
+              'Recorded signal',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -451,6 +720,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                   children: <Widget>[
                     DropdownButtonFormField<SensorZone>(
                       initialValue: _selectedZone,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Displayed zone',
                         border: OutlineInputBorder(),
@@ -469,25 +739,36 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     ),
                     const SizedBox(height: 14),
                     SessionChart(frames: session.frames, zone: _selectedZone),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text(
                       'Normalized load index (0–100), not calibrated pressure.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 11.5,
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
+
+            // ─── 6. REGIONAL LOAD INDICES ──────────────────────────────
             Text(
               'Regional load indices',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 8),
             Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+              ),
               child: Column(
                 children: metrics.regionalLoadIndices.entries
                     .map(
@@ -502,51 +783,30 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     .toList(growable: false),
               ),
             ),
-            const SizedBox(height: 22),
-            Text(
-              'Zone statistics',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: Column(
-                children: SensorZone.values
-                    .map(
-                      (zone) => ListTile(
-                        title: Text(zone.label),
-                        subtitle: Text(
-                          'Min: ${formatLoad(metrics.minimumByZone[zone] ?? 0)} • Max: ${formatLoad(metrics.maximumByZone[zone] ?? 0)}',
-                        ),
-                        trailing: Text(
-                          formatLoad(metrics.averageByZone[zone] ?? 0),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    )
-                    .toList(growable: false),
-              ),
-            ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
+
+            // ─── 7. SMARTSOL INSIGHTS ──────────────────────────────────
             Text(
               'SmartSol Insights',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 8),
             ...insights.map(
               (insight) => Card(
+                elevation: 0,
                 color: insight.caution
                     ? context.semanticColors.warningBackground
                     : null,
-                shape: insight.caution
-                    ? RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: context.semanticColors.warningBorder,
-                        ),
-                      )
-                    : null,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(
+                    color: insight.caution
+                        ? context.semanticColors.warningBorder
+                        : colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                ),
                 child: ListTile(
                   leading: Icon(
                     insight.caution
@@ -554,7 +814,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                         : Icons.auto_awesome_outlined,
                     color: insight.caution
                         ? context.semanticColors.warningText
-                        : Theme.of(context).colorScheme.primary,
+                        : colorScheme.primary,
                   ),
                   title: Text(
                     insight.title,
@@ -577,9 +837,97 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 20),
+
+            // ─── 8. CONSOLIDATED DATA LIMITATIONS ───────────────────────
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              color: colorScheme.surfaceContainerLow,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.verified_outlined,
+                          size: 18,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Data Notice & Engineering Scope',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _LimitationItem(
+                      icon: Icons.speed_outlined,
+                      text:
+                          'Sensor readings represent simulated normalized indices (0–100), not calibrated physical pressure (kPa).',
+                    ),
+                    const SizedBox(height: 6),
+                    _LimitationItem(
+                      icon: Icons.alt_route_outlined,
+                      text:
+                          'Estimated Centre of Load (CoL) and gait phases are single-insole engineering models; not laboratory force-plate or optical motion-capture measurements.',
+                    ),
+                    const SizedBox(height: 6),
+                    _LimitationItem(
+                      icon: Icons.person_outline,
+                      text:
+                          'Personal baseline is an individual within-person reference from simulated sessions; not a normative population range or clinical diagnosis.',
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LimitationItem extends StatelessWidget {
+  const _LimitationItem({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Icon(icon, size: 14, color: colorScheme.onSurfaceVariant),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 11.5,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -602,6 +950,16 @@ class _MetricCard extends StatelessWidget {
     return SizedBox(
       width: 160,
       child: Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: Theme.of(context)
+                .colorScheme
+                .outlineVariant
+                .withValues(alpha: 0.6),
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(

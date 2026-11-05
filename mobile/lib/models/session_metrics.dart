@@ -25,11 +25,14 @@ class SessionMetrics {
   final List<String> qualityFlags;
   final GaitAnalysis gaitAnalysis;
 
-  double get meanLoad =>
-      averageByZone.values.reduce((sum, value) => sum + value) /
-      averageByZone.length;
+  double get meanLoad => averageByZone.isEmpty
+      ? 0.0
+      : averageByZone.values.reduce((sum, value) => sum + value) /
+          averageByZone.length;
 
-  SensorZone get peakAverageZone => averageByZone.entries
-      .reduce((current, next) => current.value >= next.value ? current : next)
-      .key;
+  SensorZone get peakAverageZone => averageByZone.isEmpty
+      ? SensorZone.heelMedial
+      : averageByZone.entries
+          .reduce((current, next) => current.value >= next.value ? current : next)
+          .key;
 }

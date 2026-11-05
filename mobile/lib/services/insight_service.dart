@@ -25,19 +25,25 @@ class InsightService {
     SessionMetrics metrics, {
     BaselineComparison? baselineComparison,
   }) {
-    final strongest = metrics.peakAverageZone;
     final insights = <Insight>[
       Insight(
         title: 'Demo session summary',
         message:
             '${metrics.estimatedSteps} estimated demo gait cycles were found across ${metrics.sampleCount} simulated frames.',
       ),
-      Insight(
-        title: 'Regional pattern',
-        message:
-            '${strongest.label} had the highest average normalized load index (${metrics.averageByZone[strongest]!.toStringAsFixed(1)} / 100).',
-      ),
     ];
+
+    if (metrics.averageByZone.isNotEmpty) {
+      final strongest = metrics.peakAverageZone;
+      final load = metrics.averageByZone[strongest] ?? 0.0;
+      insights.add(
+        Insight(
+          title: 'Regional pattern',
+          message:
+              '${strongest.label} had the highest average normalized load index (${load.toStringAsFixed(1)} / 100).',
+        ),
+      );
+    }
 
     if (metrics.cadenceStepsPerMinute case final cadence?) {
       insights.add(
