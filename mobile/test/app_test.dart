@@ -19,5 +19,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Simulator connected'), findsOneWidget);
+    expect(
+      find.text('Precision gait & plantar load monitoring'),
+      findsOneWidget,
+    );
   });
 }

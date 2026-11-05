@@ -60,7 +60,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
         final values =
             frame?.loads ?? List<double>.filled(SensorZone.values.length, 0);
         return Scaffold(
-          appBar: AppBar(title: const Text('Live pressure map')),
+          appBar: AppBar(title: const Text('Live plantar load map')),
           body: SafeArea(
             bottom: false,
             child: LayoutBuilder(

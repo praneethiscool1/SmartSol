@@ -18,6 +18,7 @@ import '../widgets/gait_phase_card.dart';
 import '../widgets/session_chart.dart';
 import '../widgets/zone_distribution_card.dart';
 import 'ai_report_screen.dart';
+import 'session_comparison_screen.dart';
 import 'session_replay_screen.dart';
 
 enum PlantarDisplayMode {
@@ -372,6 +373,115 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     );
   }
 
+  void _showComparePicker() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final otherSessions = widget.controller.history.where(
+      (s) => s.id != null && s.id != widget.session.id,
+    ).toList(growable: false);
+
+    if (otherSessions.isEmpty) {
+      _showFeedback('No other recorded sessions available to compare.');
+      return;
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text(
+                      'Select session to compare',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(sheetContext),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Comparing with Session ${widget.session.id ?? 1} (${formatSessionDate(widget.session.startedAt)}).',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: otherSessions.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final other = otherSessions[index];
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.directions_walk,
+                            size: 18,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                        title: Text(
+                          'Session ${other.id ?? (index + 1)} • ${formatSessionDate(other.startedAt)}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${formatDuration(other.activeDuration)} • ${other.metrics.estimatedSteps} steps • avg ${other.metrics.meanLoad.toStringAsFixed(1)}',
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.compare_arrows),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (context) => SessionComparisonScreen(
+                                sessionA: widget.session,
+                                sessionB: other,
+                                history: widget.controller.history,
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
@@ -396,6 +506,11 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
               ),
             )
           else ...<Widget>[
+            IconButton(
+              icon: const Icon(Icons.compare_arrows),
+              tooltip: 'Compare session',
+              onPressed: _showComparePicker,
+            ),
             IconButton(
               icon: const Icon(Icons.play_circle_outline),
               tooltip: 'Replay session',
@@ -434,7 +549,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Actions: Replay Session, AI Report & Export
+            // Actions: Replay Session, Compare, AI Report & Export
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -451,6 +566,14 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             Row(
               children: <Widget>[
                 Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.compare_arrows, size: 18),
+                    label: const Text('Compare session'),
+                    onPressed: _showComparePicker,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
                   child: FilledButton.tonalIcon(
                     icon: const Icon(Icons.auto_awesome_outlined, size: 18),
                     label: const Text('AI report'),
@@ -465,15 +588,16 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.share_outlined, size: 18),
-                    label: const Text('Export data'),
-                    onPressed: _showExportSheet,
-                  ),
-                ),
               ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.share_outlined, size: 18),
+                label: const Text('Export data'),
+                onPressed: _showExportSheet,
+              ),
             ),
             const SizedBox(height: 18),
 
@@ -513,7 +637,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 
             // ─── 1. PLANTAR LOAD & CENTRE-OF-LOAD VISUALIZATION ─────────
             Text(
-              'Plantar Pressure & Load Tracking',
+              'Plantar Load & CoL Tracking',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
               ),

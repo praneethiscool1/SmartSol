@@ -426,12 +426,13 @@ void main() {
   // 5. SessionSummaryScreen Integration, Toggles & Viewport Responsiveness
   // ───────────────────────────────────────────────────────────────────────────
   group('SessionSummaryScreen Integration', () {
+    late SessionRepository repository;
     late SessionController controller;
     late WalkingSession session;
 
     setUp(() async {
       final storage = InMemorySessionStorage();
-      final repository = SessionRepository(storage);
+      repository = SessionRepository(storage);
       controller = SessionController(
         repository: repository,
         sensorSource: SimulatedSensorDataSource(),
@@ -458,10 +459,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Feature 2: Centre-of-Load Visualization
-      expect(find.text('Plantar Pressure & Load Tracking'), findsOneWidget);
+      expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
       expect(find.text('Average Plantar Heatmap'), findsOneWidget);
 
-      // Toggle to Trajectory view
+      // Scroll slightly and toggle to Trajectory view
+      await tester.drag(find.byType(ListView), const Offset(0, -120));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Trajectory'));
       await tester.pumpAndSettle();
 
@@ -551,7 +554,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Session summary'), findsOneWidget);
-      expect(find.text('Plantar Pressure & Load Tracking'), findsOneWidget);
+      expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Eight-zone loading distribution'),
@@ -612,5 +615,76 @@ void main() {
       expect(find.text('No complete gait cycles detected'), findsOneWidget);
       expect(find.textContaining('of 5 valid sessions recorded'), findsOneWidget);
     });
+
+    testWidgets('shows feedback when compare requested but no other sessions exist', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: SessionSummaryScreen(
+            controller: controller,
+            session: session,
+            backend: _NoopGateway(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final compareBtn = find.widgetWithText(OutlinedButton, 'Compare session');
+      expect(compareBtn, findsOneWidget);
+
+      await tester.tap(compareBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No other recorded sessions available to compare.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'opens session picker and navigates to SessionComparisonScreen when another session exists',
+      (tester) async {
+        final session2 = WalkingSession(
+          id: 2,
+          startedAt: DateTime(2026, 11, 2, 10),
+          endedAt: DateTime(2026, 11, 2, 10, 1),
+          activeDuration: const Duration(seconds: 60),
+          isSimulated: true,
+          frames: const <SensorFrame>[],
+          metrics: session.metrics,
+        );
+        await repository.save(session2);
+        await controller.refreshHistory();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionSummaryScreen(
+              controller: controller,
+              session: session,
+              backend: _NoopGateway(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final compareIcon = find.byTooltip('Compare session');
+        expect(compareIcon, findsOneWidget);
+        await tester.tap(compareIcon);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Select session to compare'), findsOneWidget);
+
+        final listTile = find.byType(ListTile);
+        expect(listTile, findsOneWidget);
+        await tester.tap(listTile);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Session Comparison'), findsOneWidget);
+        expect(find.text('Eight-zone load comparison'), findsOneWidget);
+      },
+    );
   });
 }

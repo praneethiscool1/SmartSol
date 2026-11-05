@@ -47,6 +47,7 @@ void main() {
 
       // Verify FootPressureMap is rendered
       expect(find.byType(FootPressureMap), findsOneWidget);
+      expect(find.text('Live plantar load map'), findsOneWidget);
 
       // Verify bottom controls are visible and pinned in bottomNavigationBar
       expect(find.text('Start simulated session'), findsOneWidget);

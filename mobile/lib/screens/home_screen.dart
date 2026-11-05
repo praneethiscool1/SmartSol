@@ -95,7 +95,7 @@ class HomeScreen extends StatelessWidget {
                       Text(
                         latest != null
                             ? 'Last demo: ${formatSessionDate(latest.startedAt)}'
-                            : 'Precision gait & pressure analytics',
+                            : 'Precision gait & plantar load monitoring',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
