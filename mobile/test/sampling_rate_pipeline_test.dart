@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartsol_mobile/controllers/session_controller.dart';
@@ -7,6 +8,7 @@ import 'package:smartsol_mobile/models/walking_session.dart';
 import 'package:smartsol_mobile/repositories/session_repository.dart';
 import 'package:smartsol_mobile/services/analytics_service.dart';
 import 'package:smartsol_mobile/services/in_memory_session_storage.dart';
+import 'package:smartsol_mobile/services/sensor_data_source.dart';
 import 'package:smartsol_mobile/services/session_export_service.dart';
 import 'package:smartsol_mobile/services/simulated_sensor_data_source.dart';
 
@@ -478,5 +480,140 @@ void main() {
       expect(sessionJson['diagnostics']['callbacks_executed'], 100);
       expect(sessionJson['diagnostics']['sampling_interval_distribution']['mean_interval_ms'], 20.0);
     });
+
+    test('Session 21 pipeline diagnostics scenario: trailing frame during asynchronous stop teardown is received but safely rejected without dropping session frames', () {
+      const activeMs = 32960;
+      const intervalMs = 20;
+      const scheduledTicks = 1648;
+      const callbacks = 1646;
+      const framesAccepted = 1645;
+
+      const diag = SessionPipelineDiagnostics(
+        targetFrequencyHz: 50.0,
+        configuredIntervalMs: intervalMs,
+        scheduledTicks: scheduledTicks,
+        callbacksExecuted: callbacks,
+        framesGenerated: callbacks,
+        framesEmitted: callbacks,
+        framesReceived: callbacks,
+        framesAccepted: framesAccepted,
+        framesPersisted: framesAccepted,
+        activeDurationMs: activeMs,
+        observedFrequencyHz: (framesAccepted * 1000.0) / activeMs,
+      );
+
+      // Verify that 2 scheduled ticks were missed (1648 scheduled - 1646 executed = 2 missed ticks)
+      expect(diag.scheduledTicks, 1648);
+      expect(diag.callbacksExecuted, 1646);
+      expect(diag.hasMissedTicks, isTrue);
+      expect(diag.missedTicks, 2);
+
+      // Verify Stage A-D counters match isolate activity (1646)
+      expect(diag.framesGenerated, 1646);
+      expect(diag.framesEmitted, 1646);
+      expect(diag.framesReceived, 1646);
+
+      // Verify Stage E-F counters match session recording buffer (1645)
+      expect(diag.framesAccepted, 1645);
+      expect(diag.framesPersisted, 1645);
+
+      // Verify hasDroppedFrames evaluates to false:
+      // framesEmitted (1646) == framesReceived (1646) -> no stream drop
+      // framesAccepted (1645) == framesPersisted (1645) -> no persistence drop
+      // The 1-frame delta between received and accepted is an unaccepted post-stop trailing frame, NOT a dropped frame.
+      expect(diag.hasDroppedFrames, isFalse);
+    });
+
+    test('SessionController safely rejects trailing frames received when phase is not recording and tracks framesReceived vs framesAccepted', () async {
+      final storage = InMemorySessionStorage();
+      final repository = SessionRepository(storage);
+      final source = _ControllableSensorDataSource();
+      final controller = SessionController(
+        repository: repository,
+        sensorSource: source,
+      );
+      await controller.initialize();
+
+      await controller.start();
+      expect(controller.phase, SessionPhase.recording);
+
+      // Emit 3 frames during recording phase
+      source.emitFrame(sequence: 0);
+      source.emitFrame(sequence: 1);
+      source.emitFrame(sequence: 2);
+
+      expect(controller.framesReceived, 3);
+      expect(controller.framesAccepted, 3);
+
+      // Stop source with delay to allow a trailing frame during teardown
+      final stopFuture = controller.stop();
+
+      // Emit a trailing frame during teardown while phase is saving
+      source.emitFrame(sequence: 3);
+
+      final session = await stopFuture;
+      expect(session, isNotNull);
+
+      // Controller received 4 frames total, but accepted only the 3 recording frames
+      expect(controller.framesReceived, 4);
+      expect(controller.framesAccepted, 3);
+      expect(session!.frames.length, 3);
+      expect(session.diagnostics?.framesReceived, 4);
+      expect(session.diagnostics?.framesAccepted, 3);
+      expect(session.diagnostics?.framesPersisted, 3);
+      expect(session.diagnostics?.hasDroppedFrames, isFalse);
+
+      controller.dispose();
+      await source.dispose();
+    });
   });
+}
+
+class _ControllableSensorDataSource implements SensorDataSource {
+  final StreamController<SensorFrame> _controller =
+      StreamController<SensorFrame>.broadcast(sync: true);
+  SensorStreamStatus _status = SensorStreamStatus.idle;
+
+  @override
+  Stream<SensorFrame> get frames => _controller.stream;
+
+  @override
+  SensorStreamStatus get status => _status;
+
+  void emitFrame({required int sequence}) {
+    _controller.add(
+      SensorFrame(
+        timestamp: DateTime.now(),
+        sequence: sequence,
+        loads: const [10, 10, 10, 10, 10, 10, 10, 10],
+      ),
+    );
+  }
+
+  @override
+  Future<void> start() async {
+    _status = SensorStreamStatus.streaming;
+  }
+
+  @override
+  Future<void> pause() async {
+    _status = SensorStreamStatus.paused;
+  }
+
+  @override
+  Future<void> resume() async {
+    _status = SensorStreamStatus.streaming;
+  }
+
+  @override
+  Future<void> stop() async {
+    // Simulate brief asynchronous cross-isolate teardown delay
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    _status = SensorStreamStatus.idle;
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _controller.close();
+  }
 }

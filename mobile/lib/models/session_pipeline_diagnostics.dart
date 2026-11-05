@@ -178,6 +178,15 @@ class SessionPipelineDiagnostics {
       scheduledTicks > callbacksExecuted ? scheduledTicks - callbacksExecuted : 0;
 
   /// True if any frame was dropped between stream emission and storage.
+  ///
+  /// Dropped frames occur when:
+  /// - [framesEmitted] > [framesReceived]: An emitted frame was lost in transit before reaching the controller.
+  /// - [framesAccepted] > [framesPersisted]: An accepted frame failed to be written to storage.
+  ///
+  /// Note: [framesReceived] may exceed [framesAccepted] by 1 if a trailing frame arrives during
+  /// session teardown (saving phase) or while paused; such frames are safely rejected from the
+  /// recording buffer because the session is no longer active, representing a clean lifecycle
+  /// boundary rather than data loss.
   bool get hasDroppedFrames =>
       framesEmitted > framesReceived ||
       framesAccepted > framesPersisted;

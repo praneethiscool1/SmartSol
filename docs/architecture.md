@@ -86,9 +86,10 @@ In [`SimulatedSensorDataSource`](file:///d:/Storage/Codex/SmartSol/mobile/lib/se
 - **Memory Buffering:** During active recording, incoming `SensorFrame` objects accumulate in a contiguous `List<SensorFrame> _frames`.
 - **UI Throttling:** While the background isolate pushes samples at 50 Hz (20 ms interval), notifying Flutter UI listeners at 50 Hz causes unnecessary widget rebuilds. `SessionController` throttles UI notifications via `_uiNotificationInterval = const Duration(milliseconds: 33)` (~30 fps refresh), ensuring the UI remains fluid while 100% of the 50 Hz frames are captured.
 - **Diagnostic Pipeline Counters:** Tracks three discrete counters throughout every session:
-  - `framesReceived`: Frames delivered over the isolate port.
-  - `framesAccepted`: Frames validated and appended to the session buffer.
-  - `framesPersisted`: Frames committed to SQLite.
+  - `framesReceived`: Frames delivered over the isolate port to `SessionController._onFrame` (Stage D).
+  - `framesAccepted`: Frames validated and appended to the session buffer during active recording (Stage E).
+  - `framesPersisted`: Frames committed to SQLite (Stage F).
+- **Asynchronous Teardown & Lifecycle Boundary Accounting:** When the user taps stop, `SessionController` halts active duration timing and transitions `_phase` to `saving`. Concurrently, `_sensorSource.stop()` sends an asynchronous IPC command to stop the background isolate. If a trailing tick is emitted by the isolate during the IPC handshake, `framesReceived` accurately counts its delivery at Stage D, while Stage E safely rejects it from the recording buffer because recording has ended. This 1-frame delta reflects clean lifecycle boundary enforcement rather than data loss; `hasDroppedFrames` evaluates to `false` because all session frames were preserved without gaps.
 - **Timing Statistics:** Resolves `SamplingIntervalStats` directly from frame timestamps (observed frequency, first-to-last span frequency, minimum, median, and maximum interval).
 
 ---
