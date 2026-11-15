@@ -45,13 +45,13 @@ def build_cover_and_metadata(doc):
         ["Workstation Repository Root", "D:\\Storage\\Codex\\SmartSol"],
         ["Initial Handover Date", "November 4, 2026 (Codex Execution Terminated)"],
         ["Final Verification Date", "November 6–14, 2026 (Comprehensive Software Verification)"],
-        ["Predecessor Engineering Agent", "OpenAI Codex (Terminated upon reaching platform usage limit)"],
-        ["Successor Engineering Agent", "Antigravity AI (Advanced Agentic Coding, DeepMind Team)"],
-        ["Target Mobile Environment", "Android 14+ (Motorola Moto G57 Power / ARM64-v8a verified)"],
+        ["Predecessor Engineering Agents", "OpenAI Codex (Initial base) & Claude 3.5 Sonnet (Biomechanical audit & UI spec)"],
+        ["Primary Engineering Agent", "Antigravity AI (Advanced Agentic Coding, DeepMind Team)"],
+        ["Target Mobile Environment", "Android 14+ (Motorola Moto G57 Power / Pixel 10a / ARM64-v8a verified)"],
         ["Frameworks & Toolchains", "Flutter 3.13.5+ (Dart 3.x), FastAPI 0.128+, SQLite Schema v3, PlatformIO (ESP32)"],
         ["Cloud AI Provider", "Google Gemini Developer API (gemini-3.6-flash via google-genai SDK)"],
-        ["Current Git Baseline", "Commit 66e58f7 + 24 verified codebase improvements"],
-        ["Verification Summary", "141/141 Flutter Tests Passed | 22/22 Pytest Passed | 0 Lints | Clean APK Built"],
+        ["Current Git Baseline", "Commit 85404a6 (Clean main branch)"],
+        ["Verification Summary", "158/158 Flutter Tests Passed | 22/22 Pytest Passed | 0 Lints | Clean APK | 6 Screenshots"],
     ]
     add_styled_table(doc, headers, data, col_widths=[2.2, 4.3])
     

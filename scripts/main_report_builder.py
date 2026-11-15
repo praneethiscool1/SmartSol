@@ -12,6 +12,12 @@ from report_part2 import build_section_phase_6b_and_6c, build_section_phase_6d1,
 from report_part3 import build_section_phase_6d4, build_section_phase_6e, build_section_session_21_investigation
 from report_part4 import build_section_codebase_audit, build_section_git_provenance, build_section_verification_and_roadmap
 from report_part5 import build_section_kpa_rework_and_anatomical_map, build_section_cadence_and_defect_fixes, build_section_final_verification_scorecard
+from report_part6 import (
+    build_section_claude_audit_and_regional_peak,
+    build_section_gemini_peak_payload,
+    build_section_pressure_lab_ui,
+    build_section_compact_screens_and_visual_verification
+)
 
 def main():
     print("Initializing Word Document (.docx)...")
@@ -69,6 +75,18 @@ def main():
     
     print("Building Section 16: Documentation Synchronization & Final Acceptance Matrix...")
     build_section_final_verification_scorecard(doc)
+    
+    print("Building Section 17: Claude's Biomechanical Audit & Regional Peak Refactoring...")
+    build_section_claude_audit_and_regional_peak(doc)
+    
+    print("Building Section 18: Section 3c Backend Gemini Peak Payload Contract...")
+    build_section_gemini_peak_payload(doc)
+    
+    print("Building Section 19: 'Pressure Lab' Instrument-Grade UI/UX Overhaul...")
+    build_section_pressure_lab_ui(doc)
+    
+    print("Building Section 20: Compact Viewport Hardening, Visual Audit & Final Acceptance...")
+    build_section_compact_screens_and_visual_verification(doc)
     
     output_filename = "SmartSol_Full_Handover_and_Development_Report.docx"
     output_path = os.path.abspath(output_filename)
