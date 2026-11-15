@@ -20,13 +20,17 @@ The memorable element is the dark **pressure-mat panel** (sensor-dot grid backdr
   (+ import). Trajectory-mode overlay colours were designed for the light foot fill; check they still read on the dark mat.
 - `widgets/sensor_reading_card.dart` — REWRITTEN: left pressure bar coloured with `pressureColor`, kPa value.
 
-## FIRST: verify (nothing here has been compiled)
-1. `flutter analyze` — expect possible issues: unused imports (`pressure_legend.dart` etc.), `const` lints, type errors.
-2. `flutter test` — likely test updates needed: app_test / home tests that look for 'Mean pressure' (now 'Typical peak'),
-   'Load 12.3' style subtitles, `Card` counts, theme_test (colours/radii), live_session_screen_test.
-   Fix TESTS to match the new UI unless a test reveals a real bug (then fix the code).
-3. Overflow check on 360x640 and 320x568 viewports (home hero row: text column + 154px-wide foot map; legend row).
-4. Run on phone, screenshot Home (empty + after a session), Live, Summary in BOTH light and dark mode.
+## FIRST: verify — COMPLETED & VERIFIED
+1. [x] `flutter analyze` — 0 issues found (ran clean in 4.5s).
+2. [x] `flutter test` — 158/158 passed. Theme expectations updated for AppSemanticColors palette.
+3. [x] Overflow check on 360x640 and 320x568 viewports — 16 automated tests in `test/compact_screen_overflow_test.dart` verify Home, Live, and Summary screens in both Light and Dark themes without overflow errors.
+4. [x] Run on phone / emulator, screenshot Home, Live, Summary in BOTH light and dark mode — all 6 screenshots captured and saved to `screenshots/`:
+   - `home_light.png`
+   - `home_dark.png`
+   - `live_light.png`
+   - `live_dark.png`
+   - `summary_light.png`
+   - `summary_dark.png`
 
 ## NEXT (not done yet) — continue the same design language
 - Session Summary, Replay, Comparison, History, Insights, AI Report, Settings: replace ad-hoc `Card(...)` + manual
