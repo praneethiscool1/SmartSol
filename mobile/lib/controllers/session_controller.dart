@@ -242,7 +242,7 @@ class SessionController extends ChangeNotifier {
           startedAt: startedAt,
           endedAt: endedAt,
           activeDuration: _completedActiveDuration,
-          isSimulated: true,
+          isSimulated: _sensorSource.isSimulated,
           frames: List<SensorFrame>.unmodifiable(_frames),
           metrics: metrics,
           diagnostics: diagnostics,
@@ -367,6 +367,7 @@ class SessionController extends ChangeNotifier {
     _flushUiNotification();
     _frameSubscription?.cancel();
     _sensorSource.dispose();
+    _repository.close();
     super.dispose();
   }
 }

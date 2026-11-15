@@ -44,6 +44,9 @@ class _SmartSolAppState extends State<SmartSolApp> {
 
   @override
   void dispose() {
+    if (widget.themeController == null) {
+      _themeController.dispose();
+    }
     widget.controller.dispose();
     super.dispose();
   }

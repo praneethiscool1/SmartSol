@@ -53,7 +53,7 @@ class _SessionChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 30.0;
+    const left = 34.0;
     const top = 12.0;
     const right = 12.0;
     const bottom = 24.0;
@@ -90,7 +90,8 @@ class _SessionChartPainter extends CustomPainter {
         ..style = PaintingStyle.stroke,
     );
 
-    final labels = <String>['100', '75', '50', '25', '0'];
+    // Axis is in kPa (index x 4): 100 index = 400 kPa.
+    final labels = <String>['400', '300', '200', '100', '0'];
     for (var index = 0; index < labels.length; index++) {
       final text = TextPainter(
         text: TextSpan(

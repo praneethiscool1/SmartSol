@@ -15,6 +15,9 @@ class BleSensorDataSource implements SensorDataSource {
   SensorStreamStatus get status => SensorStreamStatus.idle;
 
   @override
+  bool get isSimulated => false;
+
+  @override
   Future<void> start() => Future<void>.error(
     UnsupportedError('BLE is not implemented in the simulated-data MVP.'),
   );

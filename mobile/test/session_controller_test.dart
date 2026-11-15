@@ -149,6 +149,9 @@ class _ManualSensorDataSource implements SensorDataSource {
   @override
   SensorStreamStatus get status => _status;
 
+  @override
+  bool get isSimulated => true;
+
   void emit(SensorFrame frame) => _controller.add(frame);
 
   @override

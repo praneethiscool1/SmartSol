@@ -198,6 +198,14 @@ class SqliteSessionStorage implements SessionStorage {
     });
   }
 
+  @override
+  Future<void> close() async {
+    if (_database != null && _database!.isOpen) {
+      await _database!.close();
+      _database = null;
+    }
+  }
+
   WalkingSession _sessionFromRow(Map<String, Object?> row) {
     final metrics = SessionMetrics(
       sampleCount: row['sample_count']! as int,

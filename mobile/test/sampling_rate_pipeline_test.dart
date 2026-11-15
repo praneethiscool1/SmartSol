@@ -580,6 +580,9 @@ class _ControllableSensorDataSource implements SensorDataSource {
   @override
   SensorStreamStatus get status => _status;
 
+  @override
+  bool get isSimulated => true;
+
   void emitFrame({required int sequence}) {
     _controller.add(
       SensorFrame(

@@ -625,4 +625,7 @@ class _FakeSessionStorage implements SessionStorage {
   Future<void> delete(int id) async {
     _sessions.removeWhere((s) => s.id == id);
   }
+
+  @override
+  Future<void> close() async {}
 }

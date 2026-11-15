@@ -201,8 +201,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
               icon: Icons.fact_check_outlined,
               child: Text(
                 widget.session.isSimulated
-                    ? 'This is simulated data for a demonstration. It is not an actual sensor measurement. The numbers are normalized load indices, not pressure units. No trained ML prediction is shown.'
-                    : 'The report describes recorded sensor measurements. Unless calibration is documented, the numbers are normalized load indices, not pressure units. No trained ML prediction is shown.',
+                    ? 'This is simulated demonstration data (full scale = 400 kPa). It is not an actual sensor measurement. No trained ML prediction is shown.'
+                    : 'The report describes recorded sensor measurements shown in approximate kPa. No trained ML prediction is shown.',
               ),
             ),
             const SizedBox(height: 14),
@@ -212,7 +212,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
               child: Text(
                 '${widget.session.metrics.sampleCount} frames • '
                 '${widget.session.metrics.gaitAnalysis.cycleCount} candidate loading cycles • '
-                'normalized load indices only',
+                'simulated demo data in approximate kPa',
               ),
             ),
             const SizedBox(height: 14),
@@ -350,7 +350,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
                         'Source: ${_analysis!.dataSource.replaceAll('_', ' ')}\n'
                         'Engine: ${_analysis!.provenance}\n'
                         'Model status: ${_analysis!.modelStatus.replaceAll('_', ' ')}\n'
-                        'Values: normalized load indices unless physical calibration is documented.',
+                        'Values: approximate kPa (full scale = 400 kPa) unless physical calibration is documented.',
                       ),
                     ),
                   ],

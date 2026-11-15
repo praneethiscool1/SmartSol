@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/sensor_zone.dart';
+import '../utils/pressure_units.dart';
 import 'foot_pressure_map.dart';
 
 /// Displays the session-average load distribution across all eight canonical
@@ -13,7 +14,8 @@ class ZoneDistributionCard extends StatefulWidget {
     this.initialViewMode = ZoneDistributionViewMode.bars,
   });
 
-  /// Average normalized load indices keyed by [SensorZone].
+  /// Average load indices (0–100, shown to the user as kPa) keyed by
+  /// [SensorZone].
   final Map<SensorZone, double> averageByZone;
 
   /// Default view mode when rendered.
@@ -167,7 +169,7 @@ class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              '${loadVal.toStringAsFixed(1)} / 100',
+                              formatPressure(loadVal),
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                                 fontFamily: 'monospace',
@@ -208,7 +210,7 @@ class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
 
             const SizedBox(height: 12),
             Text(
-              'Session-average normalized indices (0–100), not physical pressure (kPa).',
+              'Peak pressure per zone in kPa. Simulated demo values are approximate, not calibrated measurements.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 11.5,
@@ -237,16 +239,7 @@ class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
     }
   }
 
-  Color _barColor(double ratio, ColorScheme colorScheme) {
-    if (ratio < 0.33) {
-      return const Color(0xFF2A7DE1); // Medical blue
-    }
-    if (ratio < 0.66) {
-      return const Color(0xFF0D9488); // Teal
-    }
-    if (ratio < 0.85) {
-      return const Color(0xFFD97706); // Amber
-    }
-    return const Color(0xFFDC2626); // Coral red
-  }
+  /// Same colour ramp as the foot map and legend, so colours always agree.
+  Color _barColor(double ratio, ColorScheme colorScheme) =>
+      pressureColor(ratio);
 }

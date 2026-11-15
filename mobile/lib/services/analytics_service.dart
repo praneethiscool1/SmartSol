@@ -57,7 +57,10 @@ class AnalyticsService {
       ]),
     };
 
-    final estimatedSteps = _estimateSteps(frames);
+    final singleFootContacts = _estimateSteps(frames);
+    // In human bipedal walking, each single-foot contact represents one stride.
+    // Total estimated steps counts both feet (assuming symmetric gait: 2 steps per stride).
+    final estimatedSteps = singleFootContacts * 2;
     final seconds = activeDuration.inMilliseconds / 1000;
     final cadence = seconds > 0 && estimatedSteps > 0
         ? estimatedSteps * 60 / seconds
@@ -70,7 +73,7 @@ class AnalyticsService {
     if (activeDuration < const Duration(seconds: 5)) {
       flags.add('Record at least five seconds for a more useful demo summary.');
     }
-    flags.add('Simulated normalized indices only — not pressure or diagnosis.');
+    flags.add('Simulated demo data in approximate kPa — not clinical pressure or diagnosis.');
     final gaitAnalysis = _analyseGait(
       frames: frames,
       activeDuration: activeDuration,
@@ -151,7 +154,10 @@ class AnalyticsService {
         (cycles[index].startOffsetMs - cycles[index - 1].startOffsetMs)
             .toDouble(),
     ];
-    final cadence = intervals.isEmpty ? null : 60000 / _mean(intervals);
+    final meanInterval = intervals.isEmpty ? 0.0 : _mean(intervals);
+    // Cycle interval is a single-foot stride period (~1080 ms in simulator).
+    // Both-feet cadence = (60000 / stride interval) * 2 steps/min (~111 spm).
+    final cadence = meanInterval > 0 ? (60000 / meanInterval) * 2 : null;
     return GaitAnalysis(
       cycles: cycles,
       estimatedCadenceSpm: cadence,

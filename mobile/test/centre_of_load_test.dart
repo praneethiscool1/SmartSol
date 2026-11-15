@@ -45,7 +45,7 @@ void main() {
       final point = service.computeForFrame(frame);
 
       expect(point, isNotNull);
-      expect(point!.x, closeTo(0.43, 0.001));
+      expect(point!.x, closeTo(0.57, 0.001));
       expect(point.y, closeTo(0.82, 0.001));
       expect(point.totalLoad, 80.0);
       expect(point.sequence, 0);
@@ -59,8 +59,8 @@ void main() {
       final point = service.computeForFrame(frame);
 
       expect(point, isNotNull);
-      // x = (50*0.43 + 50*0.58) / 100 = 50.5/100 = 0.505
-      expect(point!.x, closeTo(0.505, 0.001));
+      // x = (50*0.57 + 50*0.43) / 100 = 0.50
+      expect(point!.x, closeTo(0.50, 0.001));
       expect(point.y, closeTo(0.82, 0.001));
     });
 
@@ -96,17 +96,17 @@ void main() {
     });
 
     test('medially weighted contact shifts x toward medial side', () {
-      // HeelMedial (x=0.43) fully loaded vs HeelLateral (x=0.58) at zero
+      // HeelMedial (x=0.57, big-toe side) fully loaded
       final medial = makeFrame(single(SensorZone.heelMedial, 100.0));
       final pointM = service.computeForFrame(medial);
       expect(pointM, isNotNull);
-      expect(pointM!.x, closeTo(0.43, 0.001));
+      expect(pointM!.x, closeTo(0.57, 0.001));
 
-      // HeelLateral (x=0.58) fully loaded
+      // HeelLateral (x=0.43) fully loaded
       final lateral = makeFrame(single(SensorZone.heelLateral, 100.0));
       final pointL = service.computeForFrame(lateral);
       expect(pointL, isNotNull);
-      expect(pointL!.x, closeTo(0.58, 0.001));
+      expect(pointL!.x, closeTo(0.43, 0.001));
 
       // Asymmetric: 75% medial, 25% lateral
       final asym = makeFrame(zones({
@@ -115,10 +115,10 @@ void main() {
       }));
       final pointA = service.computeForFrame(asym);
       expect(pointA, isNotNull);
-      // x = (75*0.43 + 25*0.58) / 100 = (32.25 + 14.5) / 100 = 0.4675
-      expect(pointA!.x, closeTo(0.4675, 0.001));
-      expect(pointA.x, greaterThan(pointM.x));
-      expect(pointA.x, lessThan(pointL.x));
+      // x = (75*0.57 + 25*0.43) / 100 = (42.75 + 10.75) / 100 = 0.535
+      expect(pointA!.x, closeTo(0.535, 0.001));
+      expect(pointA.x, lessThan(pointM.x));
+      expect(pointA.x, greaterThan(pointL.x));
     });
 
     test('laterally weighted forefoot shifts x correctly', () {
@@ -191,7 +191,7 @@ void main() {
 
       expect(point, isNotNull);
       // Expected x = mean of all zone x-coords
-      final expectedX = (0.43 + 0.58 + 0.36 + 0.57 + 0.47 + 0.31 + 0.64 + 0.39) / 8;
+      final expectedX = (0.57 + 0.43 + 0.36 + 0.57 + 0.47 + 0.31 + 0.64 + 0.39) / 8;
       final expectedY = (0.82 + 0.82 + 0.58 + 0.40 + 0.32 + 0.39 + 0.13 + 0.15) / 8;
       expect(point!.x, closeTo(expectedX, 0.001));
       expect(point.y, closeTo(expectedY, 0.001));
@@ -415,7 +415,7 @@ void main() {
       // All cycles have uniform load, so averaged point should be at
       // the geometric centre of the 8 zones.
       final expectedX =
-          (0.43 + 0.58 + 0.36 + 0.57 + 0.47 + 0.31 + 0.64 + 0.39) / 8;
+          (0.57 + 0.43 + 0.36 + 0.57 + 0.47 + 0.31 + 0.64 + 0.39) / 8;
       final expectedY =
           (0.82 + 0.82 + 0.58 + 0.40 + 0.32 + 0.39 + 0.13 + 0.15) / 8;
       for (final p in averaged) {
@@ -427,7 +427,7 @@ void main() {
 
   group('CentreOfLoadService — zone coordinate accessors', () {
     test('static accessors return canonical coordinates', () {
-      expect(CentreOfLoadService.zoneX(SensorZone.heelMedial), 0.43);
+      expect(CentreOfLoadService.zoneX(SensorZone.heelMedial), 0.57);
       expect(CentreOfLoadService.zoneY(SensorZone.heelMedial), 0.82);
       expect(CentreOfLoadService.zoneX(SensorZone.bigToe), 0.64);
       expect(CentreOfLoadService.zoneY(SensorZone.bigToe), 0.13);

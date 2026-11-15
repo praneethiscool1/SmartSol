@@ -5,9 +5,10 @@ import '../models/walking_session.dart';
 import '../services/personal_baseline_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../utils/pressure_units.dart';
 
 enum TrendMetric {
-  meanLoad('Mean Load', '0–100 index'),
+  meanLoad('Mean Load', 'kPa'),
   cadence('Cadence', 'spm'),
   stanceDuration('Stance Time', 'ms');
 
@@ -173,7 +174,7 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
 
             // Non-clinical disclaimer
             Text(
-              'Simulated normalized indices and engineering estimates. Trends reflect within-subject variations and are not clinical assessments or health indications.',
+              'Simulated pressure estimates (kPa) and engineering estimates. Trends reflect within-subject variations and are not clinical assessments or health indications.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 11,
@@ -474,8 +475,12 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
                 sessionDates: sessions
                     .map((s) => '${s.startedAt.month}/${s.startedAt.day}')
                     .toList(growable: false),
-                baselineMean: baselineMetric?.mean,
-                baselineStd: baselineMetric?.standardDeviation,
+                baselineMean: baselineMetric == null
+                    ? null
+                    : _scale(baselineMetric.mean),
+                baselineStd: baselineMetric == null
+                    ? null
+                    : _scale(baselineMetric.standardDeviation),
                 lineColor: colorScheme.primary,
                 gridColor: semantic.chartGrid,
                 labelColor: semantic.chartLabel,
@@ -512,18 +517,18 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
         if (baselineMetric != null) ...<Widget>[
           _LegendItem(
             color: colorScheme.primary.withValues(alpha: 0.8),
-            label: 'Baseline Mean (${baselineMetric.mean.toStringAsFixed(1)})',
+            label: 'Baseline Mean (${_scale(baselineMetric.mean).toStringAsFixed(1)})',
             isDashed: true,
           ),
           if (baselineMetric.standardDeviation > 0) ...<Widget>[
             _LegendItem(
               color: colorScheme.primary.withValues(alpha: 0.3),
-              label: '±1 SD (${baselineMetric.standardDeviation.toStringAsFixed(1)})',
+              label: '±1 SD (${_scale(baselineMetric.standardDeviation).toStringAsFixed(1)})',
               isRect: true,
             ),
             _LegendItem(
               color: colorScheme.primary.withValues(alpha: 0.15),
-              label: '±2 SD (${(baselineMetric.standardDeviation * 2).toStringAsFixed(1)})',
+              label: '±2 SD (${(_scale(baselineMetric.standardDeviation) * 2).toStringAsFixed(1)})',
               isRect: true,
             ),
           ] else
@@ -544,9 +549,13 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
     );
   }
 
+  /// Baseline statistics are stored as load indices; mean load is shown in kPa.
+  double _scale(double value) =>
+      _selectedMetric == TrendMetric.meanLoad ? indexToKpa(value) : value;
+
   double? _valueForSession(WalkingSession session, TrendMetric metric) {
     return switch (metric) {
-      TrendMetric.meanLoad => session.metrics.meanLoad,
+      TrendMetric.meanLoad => indexToKpa(session.metrics.meanLoad),
       TrendMetric.cadence => session.metrics.gaitAnalysis.estimatedCadenceSpm ??
           session.metrics.cadenceStepsPerMinute,
       TrendMetric.stanceDuration =>

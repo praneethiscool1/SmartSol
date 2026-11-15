@@ -1,27 +1,31 @@
 import 'package:flutter/material.dart';
 
+import 'foot_pressure_map.dart' show pressureColor;
+
+/// Colour scale for the foot map, labelled in kilopascals (kPa).
 class PressureLegend extends StatelessWidget {
   const PressureLegend({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final labelStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: 11,
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          'Normalized load index',
+          'Pressure (kPa)',
           style: Theme.of(context).textTheme.labelLarge,
         ),
         const SizedBox(height: 6),
         Container(
           height: 10,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               colors: <Color>[
-                Color(0xFF2A7DE1),
-                Color(0xFF18B49C),
-                Color(0xFFF4D35E),
-                Color(0xFFE95D4F),
+                for (var i = 0; i <= 8; i++) pressureColor(i / 8),
               ],
             ),
             borderRadius: BorderRadius.circular(99),
@@ -31,20 +35,11 @@ class PressureLegend extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            Text(
-              '0 low',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 11,
-                  ),
-            ),
-            Text(
-              '100 high',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 11,
-                  ),
-            ),
+            Text('0', style: labelStyle),
+            Text('100', style: labelStyle),
+            Text('200', style: labelStyle),
+            Text('300', style: labelStyle),
+            Text('400+ kPa', style: labelStyle),
           ],
         ),
       ],

@@ -127,3 +127,26 @@ def test_gemini_safe_payload_excludes_raw_frames_and_identifiers() -> None:
     assert "raw_frame" not in serialized
     assert "device_id" not in serialized
     assert "phone" not in serialized
+
+
+def test_gemini_rate_limiting_concurrent_threads() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from backend.app.services.gemini_service import GeminiRateLimitError
+
+    service = _service(json.dumps(_draft()))
+    # config has gemini_max_requests_per_minute = 5
+    success_count = 0
+    rate_limited_count = 0
+
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        futures = [executor.submit(service._check_rate_limit) for _ in range(10)]
+        for f in futures:
+            try:
+                f.result()
+                success_count += 1
+            except GeminiRateLimitError:
+                rate_limited_count += 1
+
+    assert success_count == 5
+    assert rate_limited_count == 5
+

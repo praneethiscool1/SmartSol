@@ -113,7 +113,7 @@ Run the test suite verifying REST API contracts, offline fallbacks, and ML pipel
 ```powershell
 $env:PYTHONPATH=".;backend;ml\src"; .\.venv\Scripts\python.exe -m pytest backend/tests ml/tests
 ```
-*Expected: 17 passed.*
+*Expected: 22 passed.*
 
 ### B. Flutter Static Analysis
 Navigate to the `mobile/` directory:
@@ -128,7 +128,7 @@ Execute all unit and widget tests:
 ```powershell
 flutter test
 ```
-*Expected: All 138 tests passed across 19 test files.*
+*Expected: All 141 tests passed across 19 test files.*
 
 ---
 

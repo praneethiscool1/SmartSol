@@ -10,7 +10,7 @@ The Flutter app remains fully offline by default. When the user requests an AI r
 Accepts `smartsol.session-summary.v1`. The payload requires:
 - `consent_to_transmit: true`
 - `data_source`: `"simulated"` or `"physical_sensor"`
-- `unit`: `"normalized"` (indices 0–100) or `"calibrated"`
+- `unit`: `"normalized"` (internal indices 0–100, mapped to 0–400 kPa for user display) or `"calibrated"` (future calibrated physical pressure)
 - Session duration (`active_duration_seconds`)
 - Eight canonical named zone summaries: `heel_medial`, `heel_lateral`, `midfoot_lateral`, `mth1`, `mth2_3`, `mth5`, `big_toe`, and `toes_2_4`
 - Regional load indices: `Rearfoot`, `Midfoot`, `Forefoot`

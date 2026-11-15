@@ -30,6 +30,12 @@ class SessionMetrics {
       : averageByZone.values.reduce((sum, value) => sum + value) /
           averageByZone.length;
 
+  /// Highest single-zone load index reached during the session (shown to the
+  /// user as peak kPa via `pressure_units.dart`).
+  double get peakLoad => maximumByZone.isEmpty
+      ? 0.0
+      : maximumByZone.values.reduce((a, b) => a > b ? a : b);
+
   SensorZone get peakAverageZone => averageByZone.isEmpty
       ? SensorZone.heelMedial
       : averageByZone.entries

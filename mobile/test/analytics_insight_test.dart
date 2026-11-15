@@ -55,11 +55,11 @@ void main() {
     final limitation = limitationCards.first;
     expect(
       limitation.message,
-      contains('Readings are simulated normalized indices (0–100), not physical pressure.'),
+      contains('Readings are simulated values shown in approximate kPa (full scale = 400 kPa).'),
     );
     expect(
       limitation.message,
-      contains('Calibrated pressure units (kPa) are unavailable.'),
+      contains('Calibrated physical pressure sensors are unavailable.'),
     );
     expect(
       limitation.message,

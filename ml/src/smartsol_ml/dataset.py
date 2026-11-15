@@ -28,11 +28,14 @@ def validate_frame_dataset(frame: pd.DataFrame) -> DatasetValidationReport:
         return DatasetValidationReport(False, (f"Missing columns: {', '.join(missing)}",), (), 0, 0, False)
     if frame.empty:
         errors.append("Dataset has no frame rows.")
-    values = frame.loc[:, SENSOR_COLUMNS].to_numpy(dtype=float)
-    if not np.isfinite(values).all():
-        errors.append("Sensor values must be finite.")
-    if ((values < 0) | (values > 100)).any():
-        errors.append("Normalized sensor values must be within 0 to 100.")
+    try:
+        values = frame.loc[:, SENSOR_COLUMNS].to_numpy(dtype=float)
+        if not np.isfinite(values).all():
+            errors.append("Sensor values must be finite.")
+        if ((values < 0) | (values > 100)).any():
+            errors.append("Normalized sensor values must be within 0 to 100.")
+    except (ValueError, TypeError):
+        errors.append("Sensor column values must be numeric.")
     ordered = frame.sort_values(["session_id", "timestamp_ms"])
     timestamp_deltas = ordered.groupby("session_id")["timestamp_ms"].diff().dropna()
     if (timestamp_deltas <= 0).any():

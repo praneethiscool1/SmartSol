@@ -52,7 +52,9 @@ flowchart LR
 
 ### 2. Biomechanical Analytics & Centre-of-Load (CoL)
 - **Eight Canonical Anatomical Zones:** Heel Medial, Heel Lateral, Midfoot Lateral, Metatarsal Head 1 (MTH1), MTH2–3, MTH5, Big Toe, and Toes 2–4.
-- **Centre-of-Load Engine (`CentreOfLoadService`):** Calculates instantaneous 2D centroids in normalized foot space ($x, y \in [0, 1]$). Total load thresholding ($< 5.0$) filters out swing and unloaded phases to prevent noise amplification.
+- **Realistic Anatomical Foot Map:** Renders an anatomical foot silhouette with distinct toes, smooth radial-gradient plantar pressure heat-map, and live/summary pressure values in kilopascals (kPa).
+- **Physical Unit Calibration (kPa):** Internal 0–100 load indices are converted to kilopascals via `mobile/lib/utils/pressure_units.dart` (`100 index = 400 kPa`, matching literature peak walking pressures ~410 kPa).
+- **Centre-of-Load Engine (`CentreOfLoadService`):** Calculates instantaneous 2D centroids in anatomically oriented foot space ($x, y \in [0, 1]$). Total load thresholding ($< 5.0$) filters out swing and unloaded phases to prevent noise amplification.
 - **Trajectory Visualizations:** Renders session-wide progression, individual detected gait cycles, and cycle-averaged stance-phase CoL paths with clear start (heel-strike) and end (toe-off) markers.
 - **Gait Phase Breakdown:** Estimates stance phase durations (loading, stance, unloading) using a single-peak load model.
 
@@ -150,8 +152,8 @@ SmartSol/
 │   └── platformio.ini             # PlatformIO build configuration
 │
 ├── ml/                            # Machine learning feature extraction & validation
-│   ├── src/pipeline.py            # Feature extraction & validation pipeline
-│   └── tests/test_pipeline.py     # Unit tests for ML feature extraction
+│   ├── src/smartsol_ml/           # ML package (dataset, features, training)
+│   └── tests/test_pipeline.py     # Unit tests for ML dataset, features & split
 │
 ├── mobile/                        # Flutter Android application
 │   ├── android/                   # Android native project (permissions, launcher, channels)

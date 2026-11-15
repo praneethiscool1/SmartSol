@@ -13,8 +13,6 @@ enum SensorZone {
 }
 
 extension SensorZoneDetails on SensorZone {
-  int get index => SensorZone.values.indexOf(this);
-
   String get label => switch (this) {
     SensorZone.heelMedial => 'Heel medial',
     SensorZone.heelLateral => 'Heel lateral',

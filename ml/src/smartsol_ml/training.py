@@ -13,8 +13,12 @@ def participant_wise_split(
     test_size: float = 0.2,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Prepare a leakage-resistant split; it intentionally does not train a model."""
+    if not (0.0 < test_size < 1.0):
+        raise ValueError("test_size must be between 0.0 and 1.0 exclusive.")
     if target_column not in features.columns:
         raise DataReadinessError(f"Missing labelled target column: {target_column}")
+    if features[target_column].isna().any():
+        raise DataReadinessError(f"Target column '{target_column}' contains missing values.")
     if (features["source_type"] == "simulated").any():
         raise DataReadinessError("Simulated sessions must not be used for model training.")
     if features["participant_id"].nunique() < 2:

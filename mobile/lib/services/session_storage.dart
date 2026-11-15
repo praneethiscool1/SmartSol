@@ -7,4 +7,5 @@ abstract class SessionStorage {
   Future<List<WalkingSession>> fetchSummaries();
   Future<WalkingSession?> load(int id);
   Future<void> delete(int id);
+  Future<void> close();
 }

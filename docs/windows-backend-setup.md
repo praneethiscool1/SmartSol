@@ -18,7 +18,7 @@ Run test suites:
 $env:PYTHONPATH=".;backend;ml\src"
 .\.venv\Scripts\python.exe -m pytest backend\tests ml\tests -q
 ```
-*Expected: 17 passed.*
+*Expected: 22 passed.*
 
 ## 2. Start the Local API
 

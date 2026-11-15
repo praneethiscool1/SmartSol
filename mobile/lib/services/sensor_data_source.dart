@@ -9,6 +9,7 @@ enum SensorStreamStatus { idle, streaming, paused }
 abstract class SensorDataSource {
   Stream<SensorFrame> get frames;
   SensorStreamStatus get status;
+  bool get isSimulated => true;
 
   Future<void> start();
   Future<void> pause();

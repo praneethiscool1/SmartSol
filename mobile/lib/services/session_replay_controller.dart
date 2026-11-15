@@ -199,12 +199,12 @@ class SessionReplayController extends ChangeNotifier {
   void _advanceToNextFrame() {
     if (!_isPlaying || _isDisposed) return;
     _currentIndex++;
-    notifyListeners();
 
     if (_currentIndex >= frames.length - 1) {
       _isPlaying = false;
       notifyListeners();
     } else {
+      notifyListeners();
       _scheduleNextFrame();
     }
   }

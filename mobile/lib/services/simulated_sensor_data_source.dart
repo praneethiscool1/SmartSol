@@ -187,6 +187,9 @@ class SimulatedSensorDataSource implements SensorDataSource {
   SensorStreamStatus get status => _status;
 
   @override
+  bool get isSimulated => true;
+
+  @override
   Future<void> start() async {
     if (_status != SensorStreamStatus.idle) return;
     _inlineSequence = 0;
@@ -344,25 +347,43 @@ class SimulatedSensorDataSource implements SensorDataSource {
     int? scheduledTick,
     Duration? generationElapsed,
   }) {
+    // One full stride of the instrumented foot: ~60% stance (foot on the
+    // ground) followed by ~40% swing (foot in the air, zero load).
     const stepPeriodMs = 1080;
+    const stanceFraction = 0.60;
     final milliseconds = elapsed.inMilliseconds;
     final phase = (milliseconds % stepPeriodMs) / stepPeriodMs;
     final stepNumber = milliseconds ~/ stepPeriodMs;
-    final stepVariation = 0.94 + 0.08 * sin(stepNumber * 1.71);
+    final stepVariation = 0.95 + 0.07 * sin(stepNumber * 1.71);
 
-    double bell(double center, double width, double amplitude) {
-      final distance = phase - center;
-      return amplitude * exp(-(distance * distance) / (2 * width * width));
+    final inStance = phase < stanceFraction;
+    // 0..1 position inside stance (heel strike -> toe-off).
+    final s = inStance ? phase / stanceFraction : 0.0;
+
+    // Smooth ramp in/out so load rises at heel strike and drops at toe-off
+    // instead of jumping.
+    double smoothstep(double edge0, double edge1, double x) {
+      final t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
     }
 
-    final heel = bell(0.12, 0.095, 72) * stepVariation;
-    final midfoot = bell(0.36, 0.13, 45) * stepVariation;
-    final forefoot = bell(0.62, 0.13, 70) * stepVariation;
-    final toeOff = bell(0.84, 0.085, 78) * stepVariation;
+    final envelope = inStance
+        ? smoothstep(0.0, 0.05, s) * (1 - smoothstep(0.93, 1.0, s))
+        : 0.0;
 
-    double value(double base, double signal, int zone) {
-      final correlatedTexture = 2.2 * sin(sequence * 0.61 + zone * 1.37);
-      return (base + signal + correlatedTexture).clamp(0, 100).toDouble();
+    // Each zone peaks at its own moment of stance. Amplitudes are load-index
+    // points (x4 = kPa) taken from healthy-gait literature: heel ~250-270,
+    // lateral midfoot ~105, MTH2-3 ~335, MTH1 ~220, MTH5 ~170, hallux ~295,
+    // lesser toes ~120 kPa.
+    double zone(double center, double width, double amplitude, int index) {
+      final distance = s - center;
+      final peak =
+          amplitude * exp(-(distance * distance) / (2 * width * width));
+      final signal = peak * stepVariation * envelope;
+      // Tiny sensor texture, only while the foot is loaded.
+      final texture =
+          1.1 * sin(sequence * 0.61 + index * 1.37) * min(1.0, signal / 5);
+      return (signal + texture).clamp(0, 100).toDouble();
     }
 
     return SensorFrame(
@@ -371,14 +392,14 @@ class SimulatedSensorDataSource implements SensorDataSource {
       scheduledTick: scheduledTick,
       generationElapsed: generationElapsed ?? elapsed,
       loads: <double>[
-        value(3, heel * 0.86 + midfoot * 0.08, 0),
-        value(3, heel + midfoot * 0.18, 1),
-        value(2, midfoot + heel * 0.12, 2),
-        value(2, forefoot * 0.68 + toeOff * 0.28, 3),
-        value(2, forefoot + toeOff * 0.40, 4),
-        value(2, forefoot * 0.72 + toeOff * 0.18, 5),
-        value(2, toeOff + forefoot * 0.25, 6),
-        value(2, toeOff * 0.64 + forefoot * 0.36, 7),
+        zone(0.10, 0.075, 68, 0), // heel medial
+        zone(0.12, 0.075, 62, 1), // heel lateral
+        zone(0.34, 0.130, 26, 2), // lateral midfoot
+        zone(0.66, 0.115, 55, 3), // MTH1
+        zone(0.62, 0.115, 84, 4), // MTH2-3
+        zone(0.50, 0.110, 42, 5), // MTH5
+        zone(0.82, 0.095, 74, 6), // big toe
+        zone(0.78, 0.095, 30, 7), // toes 2-4
       ],
     );
   }

@@ -56,3 +56,10 @@ Send `b` in the serial monitor to recollect an unloaded baseline, `p` to pause/r
 
 See [the validation protocol](../docs/phase-1-validation.md) before declaring the milestone complete.
 
+## Future ADC-to-Pressure (kPa) Calibration
+
+The firmware currently emits raw 12-bit ADC counts (0–4095). Once the physical piezo-resistive (Velostat/FSR) insole undergoes multi-point mechanical or pneumatic calibration:
+1. An empirical transfer function or per-zone calibration table will convert raw ADC counts into physical pressure in kilopascals (0–400 kPa range, with typical walking peaks ~250–400 kPa).
+2. The mobile application and backend operate on an internal 0–100 load index scale that maps to 0–400 kPa for user display via `mobile/lib/utils/pressure_units.dart` (`100 index = 400 kPa`).
+3. When physical calibration tables exist, only the calibration layer in `pressure_units.dart` (or per-sensor polynomial lookup) needs updating.
+

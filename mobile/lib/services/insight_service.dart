@@ -1,6 +1,7 @@
 import '../models/personal_baseline.dart';
 import '../models/session_metrics.dart';
 import '../models/sensor_zone.dart';
+import '../utils/pressure_units.dart';
 
 class Insight {
   const Insight({
@@ -19,7 +20,7 @@ class InsightService {
   const InsightService();
 
   static const String consolidatedDisclaimer =
-      'Readings are simulated normalized indices (0–100), not physical pressure. Calibrated pressure units (kPa) are unavailable. Data is for demonstration and engineering development, not clinical diagnosis.';
+      'Readings are simulated values shown in approximate kPa (full scale = 400 kPa). Calibrated physical pressure sensors are unavailable. Data is for demonstration and engineering development, not clinical diagnosis.';
 
   List<Insight> build(
     SessionMetrics metrics, {
@@ -29,7 +30,7 @@ class InsightService {
       Insight(
         title: 'Demo session summary',
         message:
-            '${metrics.estimatedSteps} estimated demo gait cycles were found across ${metrics.sampleCount} simulated frames.',
+            '${metrics.estimatedSteps} estimated demo steps (${metrics.estimatedSteps ~/ 2} single-foot strides) were found across ${metrics.sampleCount} simulated frames.',
       ),
     ];
 
@@ -40,7 +41,7 @@ class InsightService {
         Insight(
           title: 'Regional pattern',
           message:
-              '${strongest.label} had the highest average normalized load index (${load.toStringAsFixed(1)} / 100).',
+              '${strongest.label} had the highest average pressure (${formatPressure(load)}).',
         ),
       );
     }
@@ -50,7 +51,7 @@ class InsightService {
         Insight(
           title: 'Estimated cadence',
           message:
-              '${cadence.toStringAsFixed(0)} steps/min is a simulator-derived estimate, not a validated gait measurement.',
+              '${cadence.toStringAsFixed(0)} steps/min (both feet, estimated from single-foot strides). Normal adult walking cadence is typically 100–120 steps/min.',
         ),
       );
     }
@@ -62,7 +63,7 @@ class InsightService {
           Insight(
             title: 'Compared with prior demos',
             message:
-                'Mean normalized load was ${change.abs().toStringAsFixed(0)}% '
+                'Mean pressure was ${change.abs().toStringAsFixed(0)}% '
                 '$direction than the established personal demo reference '
                 '(${baselineComparison!.baseline.sessionCount} valid sessions).',
           ),
@@ -73,7 +74,9 @@ class InsightService {
     // Consolidate overlapping simulation & calibration disclaimers into one clean card
     var hasGeneralLimitation = false;
     for (final flag in metrics.qualityFlags) {
-      final isGenericDisclaimer = flag.contains('Simulated normalized') ||
+      final isGenericDisclaimer = flag.contains('Simulated') ||
+          flag.contains('approximate kPa') ||
+          flag.contains('normalized') ||
           flag.contains('calibrated pressure') ||
           flag.contains('simulated data');
 

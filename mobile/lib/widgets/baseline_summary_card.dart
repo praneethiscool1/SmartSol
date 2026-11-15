@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/personal_baseline.dart';
 import '../models/walking_session.dart';
 import '../services/personal_baseline_service.dart';
+import '../utils/pressure_units.dart';
 
 /// Compact card on the session summary screen that compares the completed
 /// session against the user's local personal baseline (requiring at least 5
@@ -218,7 +219,7 @@ class BaselineSummaryCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${sessionMean.toStringAsFixed(1)} / 100',
+                      formatPressure(sessionMean),
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -249,7 +250,7 @@ class BaselineSummaryCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${baselineMean.toStringAsFixed(1)} / 100',
+                      formatPressure(baselineMean),
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),

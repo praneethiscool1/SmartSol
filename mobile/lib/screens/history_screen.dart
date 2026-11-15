@@ -4,6 +4,7 @@ import '../controllers/session_controller.dart';
 import '../models/walking_session.dart';
 import '../services/personal_baseline_service.dart';
 import '../utils/formatters.dart';
+import '../utils/pressure_units.dart';
 import '../widgets/demo_banner.dart';
 import 'session_comparison_screen.dart';
 
@@ -195,7 +196,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           subtitle: Text(
-            '${formatDuration(session.activeDuration)} • ${session.metrics.estimatedSteps} demo steps • avg ${session.metrics.meanLoad.toStringAsFixed(1)}',
+            '${formatDuration(session.activeDuration)} • ${session.metrics.estimatedSteps} demo steps • peak ${formatPressure(session.metrics.peakLoad)}',
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () async => widget.onOpenSession(session),
@@ -353,7 +354,7 @@ class _HistoricalOverviewCard extends StatelessWidget {
                   child: _metricTile(
                     context,
                     label: 'Historical mean',
-                    value: avgLoad.toStringAsFixed(1),
+                    value: formatPressure(avgLoad),
                   ),
                 ),
               ],

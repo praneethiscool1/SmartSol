@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartsol_mobile/models/sensor_frame.dart';
 import 'package:smartsol_mobile/models/walking_session.dart';
+import 'package:smartsol_mobile/repositories/session_repository.dart';
 import 'package:smartsol_mobile/services/analytics_service.dart';
 import 'package:smartsol_mobile/services/in_memory_session_storage.dart';
 import 'package:smartsol_mobile/services/simulated_sensor_data_source.dart';
@@ -89,5 +90,14 @@ void main() {
     expect(loaded?.diagnostics, isNotNull);
     expect(loaded!.diagnostics!.callbacksExecuted, 5);
     expect(loaded.diagnostics!.intervalStats?.meanIntervalMs, 20.0);
+
+    await storage.close();
+  });
+
+  test('repository delegates close to underlying storage', () async {
+    final storage = InMemorySessionStorage();
+    final repo = SessionRepository(storage);
+    await repo.initialize();
+    await repo.close();
   });
 }

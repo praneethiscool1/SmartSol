@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models/personal_baseline.dart';
 import '../models/walking_session.dart';
 
@@ -123,18 +125,8 @@ class PersonalBaselineService {
     return BaselineMetric(
       name: name,
       mean: mean,
-      standardDeviation: variance.sqrt(),
+      standardDeviation: math.sqrt(math.max(0.0, variance)),
       sessionCount: samples.length,
     );
-  }
-}
-
-extension on double {
-  double sqrt() {
-    var estimate = this == 0 ? 0.0 : this;
-    for (var index = 0; index < 12 && estimate != 0; index++) {
-      estimate = (estimate + this / estimate) / 2;
-    }
-    return estimate;
   }
 }

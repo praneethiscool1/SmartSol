@@ -1,3 +1,5 @@
+import 'pressure_units.dart';
+
 String formatDuration(Duration duration) {
   final hours = duration.inHours;
   final minutes = duration.inMinutes.remainder(60);
@@ -28,4 +30,5 @@ String formatSessionDate(DateTime date) {
   return '${date.day} ${months[date.month - 1]} ${date.year}, $hour:${date.minute.toString().padLeft(2, '0')} $suffix';
 }
 
-String formatLoad(double value) => '${value.toStringAsFixed(1)} / 100';
+/// Formats an internal 0–100 load index as kilopascals (see pressure_units).
+String formatLoad(double value) => formatPressure(value);

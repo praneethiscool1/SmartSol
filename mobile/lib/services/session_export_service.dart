@@ -39,7 +39,7 @@ class SessionExportService {
   final MethodChannel _channel;
 
   static const String disclaimer =
-      'SIMULATED DEMONSTRATION DATA — Normalized load indices (0–100). Not calibrated physical pressure (kPa) and not clinical diagnosis.';
+      'SIMULATED DEMONSTRATION DATA — Approximate pressure (full scale 100 index = 400 kPa). Not calibrated physical pressure and not clinical diagnosis.';
 
   /// Generates a descriptive, unique filename compliant with SmartSol standards:
   /// e.g. `SmartSol_Session_2026-11-04_id1.csv` or `SmartSol_Session_2026-11-04_143025.json`
@@ -68,6 +68,7 @@ class SessionExportService {
     buffer.writeln('# SmartSol Plantar Pressure Data Export');
     buffer.writeln('# Session ID: ${session.id ?? 'unpersisted'}');
     buffer.writeln('# Disclaimer: $disclaimer');
+    buffer.writeln('# Calibration: 100 load index = 400 kPa (approximate)');
     buffer.writeln('# Mode: ${session.isSimulated ? 'Simulated' : 'Physical'}');
     buffer.writeln('# Started At: ${session.startedAt.toIso8601String()}');
     buffer.writeln('# Ended At: ${session.endedAt.toIso8601String()}');
@@ -75,12 +76,12 @@ class SessionExportService {
       '# Active Duration Ms: ${session.activeDuration.inMilliseconds}',
     );
     buffer.writeln('# Total Frames: ${session.frames.length}');
-    buffer.writeln('# Estimated Steps: ${session.metrics.estimatedSteps}');
+    buffer.writeln('# Estimated Steps: ${session.metrics.estimatedSteps} (both feet estimated)');
     buffer.writeln(
       '# Mean Load: ${session.metrics.meanLoad.toStringAsFixed(2)}',
     );
     buffer.writeln(
-      '# Cadence SPM: ${session.metrics.cadenceStepsPerMinute?.toStringAsFixed(1) ?? 'N/A'}',
+      '# Cadence SPM: ${session.metrics.cadenceStepsPerMinute?.toStringAsFixed(1) ?? 'N/A'} (both feet estimated)',
     );
     final diag = session.effectiveDiagnostics;
     buffer.writeln(
@@ -124,7 +125,9 @@ class SessionExportService {
     }
 
     final start = session.frames.first.timestamp;
-    final flags = session.metrics.qualityFlags.join('; ').replaceAll(',', ' ');
+    final flags = session.metrics.qualityFlags
+        .join('; ')
+        .replaceAll('"', '""');
 
     for (final frame in session.frames) {
       final elapsed = frame.timestamp.difference(start).inMilliseconds;
@@ -183,6 +186,7 @@ class SessionExportService {
         'ended_at': session.endedAt.toIso8601String(),
         'active_duration_ms': session.activeDuration.inMilliseconds,
         'is_simulated': session.isSimulated,
+        'calibration': '100 load index = 400 kPa (approximate)',
         'target_frequency_hz': session.effectiveDiagnostics.targetFrequencyHz,
         'observed_frequency_hz': session.observedFrequencyHz != null
             ? double.parse(session.observedFrequencyHz!.toStringAsFixed(2))

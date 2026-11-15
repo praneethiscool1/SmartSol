@@ -508,7 +508,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    'SmartSol is an experimental engineering platform. Pressure readings are normalized relative indices (0–100) and are not calibrated physical pressure (kPa). The application is intended solely for research, demonstration, and algorithm development and does not diagnose, treat, or prevent any medical condition.',
+                    'SmartSol is an experimental engineering platform. Simulated pressure readings are shown in approximate kPa (full scale = 400 kPa) and are not calibrated physical sensor measurements. The application is intended solely for research, demonstration, and algorithm development and does not diagnose, treat, or prevent any medical condition.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                       height: 1.4,

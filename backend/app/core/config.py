@@ -9,7 +9,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
 @dataclass(frozen=True)
 class Settings:
-    host: str = os.getenv("SMARTSOL_HOST", "0.0.0.0")
+    host: str = os.getenv("SMARTSOL_HOST", "127.0.0.1")
     port: int = int(os.getenv("SMARTSOL_PORT", "8000"))
     request_timeout_seconds: float = float(
         os.getenv("SMARTSOL_REQUEST_TIMEOUT_SECONDS", "10")

@@ -22,7 +22,8 @@ class CentreOfLoadPoint {
     required this.totalLoad,
   });
 
-  /// Normalized x coordinate (0.0 = medial, 1.0 = lateral).
+  /// Normalized x coordinate (0.0 = lateral / little-toe side,
+  /// 1.0 = medial / big-toe side), matching the foot map.
   final double x;
 
   /// Normalized y coordinate (0.0 = toe end, 1.0 = heel end).
@@ -105,8 +106,8 @@ class CentreOfLoadService {
   /// space, indexed by [SensorZone.values] order. These are the exact same
   /// (x, y) values used in [FootPressureMap._ZonePlacement].
   static const List<double> _zoneX = <double>[
-    0.43, // heelMedial
-    0.58, // heelLateral
+    0.57, // heelMedial  (medial = big-toe side = right of the map)
+    0.43, // heelLateral
     0.36, // midfootLateral
     0.57, // mth1
     0.47, // mth2_3

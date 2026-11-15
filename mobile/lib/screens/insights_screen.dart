@@ -37,7 +37,7 @@ class InsightsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'These statements are generated from saved normalized indices and data-quality flags. They do not diagnose or recommend treatment.',
+              'These statements are generated from recorded pressure data (approximate kPa) and data-quality flags. They do not diagnose or recommend treatment.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

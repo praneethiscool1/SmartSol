@@ -397,7 +397,7 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
 
                     // Disclaimer Notice
                     Text(
-                      'Replay of simulated normalized load indices (0–100). Not calibrated physical pressure or clinical assessment.',
+                      'Replay of simulated demo data in approximate kPa (full scale = 400 kPa). Not calibrated physical pressure or clinical assessment.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                         fontSize: 11.5,

@@ -11,4 +11,5 @@ class SessionRepository {
   Future<List<WalkingSession>> fetchSummaries() => _storage.fetchSummaries();
   Future<WalkingSession?> load(int id) => _storage.load(id);
   Future<void> delete(int id) => _storage.delete(id);
+  Future<void> close() => _storage.close();
 }

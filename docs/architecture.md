@@ -101,17 +101,19 @@ SmartSol maps eight discrete anatomical plantar regions in fixed canonical order
 
 | Index | Zone Identifier | Anatomical Region | Coordinate ($x, y$) |
 | :---: | :--- | :--- | :---: |
-| 0 | `heelMedial` | Rearfoot (Medial Calcaneus) | $(0.38, 0.82)$ |
-| 1 | `heelLateral` | Rearfoot (Lateral Calcaneus) | $(0.62, 0.82)$ |
-| 2 | `midfootLateral` | Midfoot (Lateral Arch / Cuboid) | $(0.68, 0.55)$ |
-| 3 | `mth1` | Forefoot (1st Metatarsal Head) | $(0.30, 0.35)$ |
-| 4 | `mth2_3` | Forefoot (2nd/3rd Metatarsal Heads) | $(0.50, 0.30)$ |
-| 5 | `mth5` | Forefoot (5th Metatarsal Head) | $(0.72, 0.38)$ |
-| 6 | `bigToe` | Hallux | $(0.30, 0.12)$ |
-| 7 | `toes2_4` | Lesser Toes | $(0.62, 0.15)$ |
+| 0 | `heelMedial` | Rearfoot (Medial Calcaneus) | $(0.57, 0.82)$ |
+| 1 | `heelLateral` | Rearfoot (Lateral Calcaneus) | $(0.43, 0.82)$ |
+| 2 | `midfootLateral` | Midfoot (Lateral Arch / Cuboid) | $(0.36, 0.58)$ |
+| 3 | `mth1` | Forefoot (1st Metatarsal Head) | $(0.57, 0.40)$ |
+| 4 | `mth2_3` | Forefoot (2nd/3rd Metatarsal Heads) | $(0.47, 0.32)$ |
+| 5 | `mth5` | Forefoot (5th Metatarsal Head) | $(0.31, 0.39)$ |
+| 6 | `bigToe` | Hallux | $(0.64, 0.13)$ |
+| 7 | `toes2_4` | Lesser Toes | $(0.39, 0.15)$ |
+
+> **Note on coordinate orientation:** The plantar foot map is rendered as seen from underneath a left foot (medial/inner side with the big toe on the right $x > 0.5$, lateral/outer side on the left $x < 0.5$, heel at the bottom $y \to 1.0$).
 
 ### B. AnalyticsService & InsightService
-- **[`AnalyticsService`](file:///d:/Storage/Codex/SmartSol/mobile/lib/services/analytics_service.dart):** Computes per-zone mean, minimum, and maximum load indices; regional load distributions (Rearfoot: zones 0–1; Midfoot: zone 2; Forefoot: zones 3–7); step counts; and estimated cadence (steps per minute).
+- **[`AnalyticsService`](file:///d:/Storage/Codex/SmartSol/mobile/lib/services/analytics_service.dart):** Computes per-zone mean, minimum, and maximum load indices; regional load distributions (Rearfoot: zones 0–1; Midfoot: zone 2; Forefoot: zones 3–7); estimated step counts (both feet, estimated from single-foot strides); and estimated cadence in steps per minute (both feet, ~100–120 spm in healthy adults).
 - **[`InsightService`](file:///d:/Storage/Codex/SmartSol/mobile/lib/services/insight_service.dart):** Generates deterministic rule-based evaluation cards covering loading asymmetry, cadence regularity, and sensor quality flags.
 
 ---

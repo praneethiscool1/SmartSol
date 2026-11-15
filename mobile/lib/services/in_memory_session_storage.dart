@@ -57,4 +57,7 @@ class InMemorySessionStorage implements SessionStorage {
   Future<void> delete(int id) async {
     _sessions.remove(id);
   }
+
+  @override
+  Future<void> close() async {}
 }

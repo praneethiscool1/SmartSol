@@ -6,6 +6,7 @@ import '../models/walking_session.dart';
 import '../services/personal_baseline_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../utils/pressure_units.dart';
 import '../widgets/demo_banner.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -207,12 +208,12 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _StatMetricTile(
-                    label: 'Mean load',
+                    label: 'Mean pressure',
                     value: averageLoad > 0
-                        ? averageLoad.toStringAsFixed(1)
+                        ? formatPressureValue(averageLoad)
                         : '—',
-                    unit: '/ 100 idx',
-                    icon: Icons.speed,
+                    unit: 'kPa',
+                    icon: Icons.compress,
                   ),
                 ),
               ],
@@ -516,7 +517,7 @@ class _PersonalBaselineCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               isEstablished
-                  ? 'Your baseline reference is established from $count simulated sessions (calculated from normalized load indices, not physical sensor calibration). Baseline mean load: ${meanMetric?.mean.toStringAsFixed(1) ?? '—'} / 100.'
+                  ? 'Your baseline reference is established from $count simulated sessions (approx. kPa scale, full scale = 400 kPa). Baseline mean pressure: ${meanMetric != null ? formatPressure(meanMetric.mean) : '—'}.'
                   : 'Record at least $requiredCount valid walking sessions to establish your individual reference load profile.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,

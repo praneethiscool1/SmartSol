@@ -80,7 +80,7 @@ void main() {
       expect(find.text('Eight-zone loading distribution'), findsOneWidget);
       expect(
         find.text(
-          'Session-average normalized indices (0–100), not physical pressure (kPa).',
+          'Peak pressure per zone in kPa. Simulated demo values are approximate, not calibrated measurements.',
         ),
         findsOneWidget,
       );
@@ -91,8 +91,9 @@ void main() {
       }
 
       // Verify formatted values
-      expect(find.text('25.4 / 100'), findsOneWidget);
-      expect(find.text('55.2 / 100'), findsOneWidget);
+      // index x 4 = kPa: 25.4 -> 102 kPa, 55.2 -> 221 kPa
+      expect(find.text('102 kPa'), findsOneWidget);
+      expect(find.text('221 kPa'), findsOneWidget);
     });
 
     testWidgets('handles empty and incomplete zone maps safely', (
@@ -111,7 +112,7 @@ void main() {
       for (final zone in SensorZone.values) {
         expect(find.text(zone.label), findsOneWidget);
       }
-      expect(find.text('0.0 / 100'), findsNWidgets(8));
+      expect(find.text('0 kPa'), findsNWidgets(8));
     });
 
     testWidgets('toggles between Bars and Map (silhouette) views', (
@@ -460,7 +461,7 @@ void main() {
 
       // Feature 2: Centre-of-Load Visualization
       expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
-      expect(find.text('Average Plantar Heatmap'), findsOneWidget);
+      expect(find.text('Peak Pressure Map'), findsOneWidget);
 
       // Scroll slightly and toggle to Trajectory view
       await tester.drag(find.byType(ListView), const Offset(0, -120));

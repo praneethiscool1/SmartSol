@@ -36,7 +36,10 @@ class ZoneSummary(StrictModel):
 
     @model_validator(mode="after")
     def check_bounds(self) -> "ZoneSummary":
-        if not self.minimum_load_index <= self.average_load_index <= self.maximum_load_index:
+        if (
+            self.minimum_load_index > self.average_load_index + 1e-6
+            or self.average_load_index > self.maximum_load_index + 1e-6
+        ):
             raise ValueError("zone summary must satisfy minimum <= average <= maximum")
         return self
 

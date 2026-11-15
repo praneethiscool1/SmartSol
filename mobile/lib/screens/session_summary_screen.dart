@@ -11,10 +11,12 @@ import '../services/personal_baseline_service.dart';
 import '../services/session_export_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../utils/pressure_units.dart';
 import '../widgets/baseline_summary_card.dart';
 import '../widgets/demo_banner.dart';
 import '../widgets/foot_pressure_map.dart';
 import '../widgets/gait_phase_card.dart';
+import '../widgets/pressure_legend.dart';
 import '../widgets/session_chart.dart';
 import '../widgets/zone_distribution_card.dart';
 import 'ai_report_screen.dart';
@@ -69,8 +71,11 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 
   void _computeAggregates() {
     final session = widget.session;
+    // Peak pressure per zone: the figure healthy-gait references report
+    // (session averages include the swing phase and would look unrealistically
+    // low).
     _averageLoads = SensorZone.values
-        .map((z) => (session.metrics.averageByZone[z] ?? 0.0).clamp(0.0, 100.0))
+        .map((z) => (session.metrics.maximumByZone[z] ?? 0.0).clamp(0.0, 100.0))
         .toList(growable: false);
 
     const colService = CentreOfLoadService();
@@ -80,6 +85,30 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
           cycles: cycles,
         ) ??
         colService.computeTrajectory(session.frames).points;
+  }
+
+  /// Peak pressure (as load index) for each foot region, highest first.
+  Map<String, double> _regionalPeaks(Map<SensorZone, double> peaks) {
+    double peakOf(List<SensorZone> zones) => zones
+        .map((z) => peaks[z] ?? 0.0)
+        .fold<double>(0.0, (a, b) => a > b ? a : b);
+    final regions = <String, double>{
+      'Rearfoot (heel)': peakOf(const <SensorZone>[
+        SensorZone.heelMedial,
+        SensorZone.heelLateral,
+      ]),
+      'Midfoot': peakOf(const <SensorZone>[SensorZone.midfootLateral]),
+      'Forefoot (ball)': peakOf(const <SensorZone>[
+        SensorZone.mth1,
+        SensorZone.mth2_3,
+        SensorZone.mth5,
+      ]),
+      'Toes': peakOf(const <SensorZone>[
+        SensorZone.bigToe,
+        SensorZone.toes2_4,
+      ]),
+    };
+    return regions;
   }
 
   void _showFeedback(String message, {bool isError = false}) {
@@ -451,7 +480,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: Text(
-                          '${formatDuration(other.activeDuration)} • ${other.metrics.estimatedSteps} steps • avg ${other.metrics.meanLoad.toStringAsFixed(1)}',
+                          '${formatDuration(other.activeDuration)} • ${other.metrics.estimatedSteps} steps • peak ${formatPressure(other.metrics.peakLoad)}',
                           style: TextStyle(
                             color: colorScheme.onSurfaceVariant,
                             fontSize: 11.5,
@@ -607,29 +636,29 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
               runSpacing: 10,
               children: <Widget>[
                 _MetricCard(
-                  label: 'Demo steps',
+                  label: 'Peak pressure',
+                  value: formatPressure(metrics.peakLoad),
+                  subtitle: pressureBand(metrics.peakLoad),
+                  icon: Icons.compress,
+                ),
+                _MetricCard(
+                  label: 'Estimated steps',
                   value: '${metrics.estimatedSteps}',
+                  subtitle: 'Both feet estimated',
                   icon: Icons.directions_walk,
                 ),
                 _MetricCard(
-                  label: 'Estimated cadence',
+                  label: 'Cadence',
                   value: metrics.cadenceStepsPerMinute == null
                       ? '—'
                       : '${metrics.cadenceStepsPerMinute!.toStringAsFixed(0)} spm',
+                  subtitle: 'Both feet estimated',
                   icon: Icons.speed,
                 ),
                 _MetricCard(
-                  label: 'Frames saved',
-                  value: '${metrics.sampleCount}',
-                  icon: Icons.save_outlined,
-                ),
-                _MetricCard(
-                  label: 'Acquisition rate',
-                  value: session.observedFrequencyHz != null
-                      ? '${session.observedFrequencyHz!.toStringAsFixed(1)} Hz'
-                      : '50.0 Hz target',
-                  subtitle: '50.0 Hz target',
-                  icon: Icons.graphic_eq_outlined,
+                  label: 'Active time',
+                  value: formatDuration(session.activeDuration),
+                  icon: Icons.timer_outlined,
                 ),
               ],
             ),
@@ -661,7 +690,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                       children: <Widget>[
                         Text(
                           _plantarMode == PlantarDisplayMode.heatmap
-                              ? 'Average Plantar Heatmap'
+                              ? 'Peak Pressure Map'
                               : 'Estimated Centre of Load (CoL)',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
@@ -669,7 +698,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                         ),
                         Text(
                           _plantarMode == PlantarDisplayMode.heatmap
-                              ? 'Session-average 8-zone distribution'
+                              ? 'Highest pressure reached in each foot zone (kPa)'
                               : 'Stance progression trajectory',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
@@ -817,12 +846,14 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                       ),
                     ] else ...<Widget>[
                       Text(
-                        'Session-average normalized load intensity across each discrete foot zone (0–100 index).',
+                        'Number in each zone = peak pressure in kPa. Healthy walking is typically about 250 kPa under the heel and 300 kPa under the ball of the foot.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: 11.5,
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      const PressureLegend(),
                     ],
                   ],
                 ),
@@ -831,7 +862,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             const SizedBox(height: 20),
 
             // ─── 2. EIGHT-ZONE LOADING DISTRIBUTION CARD ───────────────
-            ZoneDistributionCard(averageByZone: metrics.averageByZone),
+            ZoneDistributionCard(averageByZone: metrics.maximumByZone),
             const SizedBox(height: 20),
 
             // ─── 3. GAIT PHASE BREAKDOWN CARD ──────────────────────────
@@ -889,7 +920,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     SessionChart(frames: session.frames, zone: _selectedZone),
                     const SizedBox(height: 6),
                     Text(
-                      'Normalized load index (0–100), not calibrated pressure.',
+                      'Pressure over time in kPa (simulated demo values are approximate).',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                         fontSize: 11.5,
@@ -903,7 +934,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 
             // ─── 6. REGIONAL LOAD INDICES ──────────────────────────────
             Text(
-              'Regional load indices',
+              'Peak pressure by region',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
@@ -918,12 +949,13 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 ),
               ),
               child: Column(
-                children: metrics.regionalLoadIndices.entries
+                children: _regionalPeaks(metrics.maximumByZone)
+                    .entries
                     .map(
                       (entry) => ListTile(
                         title: Text(entry.key),
                         trailing: Text(
-                          formatLoad(entry.value),
+                          formatPressure(entry.value),
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
@@ -1024,7 +1056,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     _LimitationItem(
                       icon: Icons.speed_outlined,
                       text:
-                          'Sensor readings represent simulated normalized indices (0–100), not calibrated physical pressure (kPa).',
+                          'Pressure is shown in kPa using an estimated scale (full scale = 400 kPa). Simulated demo data is approximate, not a calibrated measurement.',
                     ),
                     const SizedBox(height: 6),
                     _LimitationItem(

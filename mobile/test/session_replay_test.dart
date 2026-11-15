@@ -303,7 +303,7 @@ void main() {
       // Disclaimer
       expect(
         find.text(
-          'Replay of simulated normalized load indices (0–100). Not calibrated physical pressure or clinical assessment.',
+          'Replay of simulated demo data in approximate kPa (full scale = 400 kPa). Not calibrated physical pressure or clinical assessment.',
         ),
         findsOneWidget,
       );

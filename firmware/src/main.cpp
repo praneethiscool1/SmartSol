@@ -30,8 +30,14 @@ void validateConfiguration() {
   }
 
   for (uint8_t i = 0; i < kMuxAddressBitCount; ++i) {
+    if (kMuxSelectPins[i] < 0) {
+      Serial.println(F("# ERROR: multiplexer select pin is invalid."));
+      while (true) {
+        delay(1000);
+      }
+    }
     if (kMuxSelectPins[i] == kMuxSignalPin ||
-        kMuxSelectPins[i] == kMuxEnablePin) {
+        (kMuxEnablePin >= 0 && kMuxSelectPins[i] == kMuxEnablePin)) {
       Serial.println(F("# ERROR: multiplexer pins conflict with signal/enable pin."));
       while (true) {
         delay(1000);
@@ -47,7 +53,7 @@ void validateConfiguration() {
     }
   }
 
-  if (kMuxEnablePin == kMuxSignalPin) {
+  if (kMuxEnablePin >= 0 && kMuxEnablePin == kMuxSignalPin) {
     Serial.println(F("# ERROR: multiplexer enable conflicts with ADC signal pin."));
     while (true) {
       delay(1000);
@@ -182,6 +188,7 @@ void calibrateUnloadedBaseline() {
     Serial.print(channel == kSensorCount - 1 ? '\n' : ',');
   }
   resetStaticWindows();
+  nextSampleAtMs = millis();
 }
 
 void emitDataFrame() {

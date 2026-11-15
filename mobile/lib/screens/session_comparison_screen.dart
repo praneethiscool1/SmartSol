@@ -6,6 +6,7 @@ import '../models/walking_session.dart';
 import '../services/personal_baseline_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../utils/pressure_units.dart';
 
 /// Comprehensive session comparison screen for two historical walking sessions.
 class SessionComparisonScreen extends StatelessWidget {
@@ -91,7 +92,7 @@ class SessionComparisonScreen extends StatelessWidget {
 
             // Non-clinical disclaimer notice
             Text(
-              'Simulated normalized indices (0–100) and engineering metrics. Comparison indicates within-subject variation and does not represent physical pressure (kPa), clinical progression, or medical diagnosis.',
+              'Simulated demo data in approximate kPa (full scale = 400 kPa). Comparison indicates within-subject variation and does not represent calibrated clinical progression or medical diagnosis.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 11,
@@ -414,13 +415,14 @@ class SessionComparisonScreen extends StatelessWidget {
 
             _buildComparisonRow(
               context,
-              label: 'Mean load index',
-              olderText: older.metrics.meanLoad.toStringAsFixed(1),
-              newerText: newer.metrics.meanLoad.toStringAsFixed(1),
+              label: 'Mean pressure',
+              olderText: formatPressure(older.metrics.meanLoad),
+              newerText: formatPressure(newer.metrics.meanLoad),
               diffText: _numDiff(
-                older.metrics.meanLoad,
-                newer.metrics.meanLoad,
-                decimals: 1,
+                indexToKpa(older.metrics.meanLoad),
+                indexToKpa(newer.metrics.meanLoad),
+                decimals: 0,
+                unit: 'kPa',
               ),
             ),
           ],
@@ -459,7 +461,7 @@ class SessionComparisonScreen extends StatelessWidget {
               context,
               icon: Icons.bar_chart_outlined,
               title: 'Eight-zone load comparison',
-              subtitle: 'Average normalized indices (0–100) per anatomical zone',
+              subtitle: 'Peak pressure in kPa per anatomical zone',
             ),
             const SizedBox(height: 14),
 
@@ -613,6 +615,27 @@ class SessionComparisonScreen extends StatelessWidget {
   // Section C: Regional Loading Comparison
   // ───────────────────────────────────────────────────────────────────────────
 
+  /// Highest zone load index (0–100) reached in a foot region.
+  double _regionPeakIndex(WalkingSession session, String region) {
+    final zones = switch (region) {
+      'Rearfoot' => const <SensorZone>[
+          SensorZone.heelMedial,
+          SensorZone.heelLateral,
+        ],
+      'Midfoot' => const <SensorZone>[SensorZone.midfootLateral],
+      _ => const <SensorZone>[
+          SensorZone.mth1,
+          SensorZone.mth2_3,
+          SensorZone.mth5,
+          SensorZone.bigToe,
+          SensorZone.toes2_4,
+        ],
+    };
+    return zones
+        .map((z) => session.metrics.maximumByZone[z] ?? 0.0)
+        .fold<double>(0.0, (a, b) => a > b ? a : b);
+  }
+
   Widget _buildRegionalCard(
     BuildContext context,
     WalkingSession older,
@@ -639,13 +662,13 @@ class SessionComparisonScreen extends StatelessWidget {
               context,
               icon: Icons.pie_chart_outline,
               title: 'Regional load comparison',
-              subtitle: 'Rearfoot, midfoot, and forefoot aggregate indices',
+              subtitle: 'Peak pressure (kPa) in the heel, midfoot, and forefoot',
             ),
             const SizedBox(height: 12),
 
             ...regions.map((region) {
-              final oldVal = older.metrics.regionalLoadIndices[region] ?? 0.0;
-              final newVal = newer.metrics.regionalLoadIndices[region] ?? 0.0;
+              final oldVal = indexToKpa(_regionPeakIndex(older, region));
+              final newVal = indexToKpa(_regionPeakIndex(newer, region));
               final diff = newVal - oldVal;
               final pctDiff = oldVal > 0 ? (diff / oldVal * 100) : null;
 
@@ -671,7 +694,7 @@ class SessionComparisonScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: <Widget>[
                           Text(
-                            'S${older.id ?? 1}: ${oldVal.toStringAsFixed(1)}  →  S${newer.id ?? 2}: ${newVal.toStringAsFixed(1)}',
+                            'S${older.id ?? 1}: ${oldVal.toStringAsFixed(0)}  →  S${newer.id ?? 2}: ${newVal.toStringAsFixed(0)} kPa',
                             style: theme.textTheme.labelSmall?.copyWith(
                               fontFamily: 'monospace',
                               fontWeight: FontWeight.w600,
@@ -679,7 +702,7 @@ class SessionComparisonScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${diff >= 0 ? "+" : ""}${diff.toStringAsFixed(1)} (${pctDiff != null ? "${pctDiff >= 0 ? "+" : ""}${pctDiff.toStringAsFixed(1)}%" : "N/A"})',
+                            '${diff >= 0 ? "+" : ""}${diff.toStringAsFixed(0)} kPa (${pctDiff != null ? "${pctDiff >= 0 ? "+" : ""}${pctDiff.toStringAsFixed(1)}%" : "N/A"})',
                             style: theme.textTheme.labelSmall?.copyWith(
                               fontFamily: 'monospace',
                               fontWeight: FontWeight.w800,
@@ -991,14 +1014,14 @@ class SessionComparisonScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Baseline Mean Load Index',
+                      'Baseline Mean Pressure',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Mean (μ): ${meanMetric.mean.toStringAsFixed(1)} • SD (σ): ${meanMetric.standardDeviation.toStringAsFixed(1)}',
+                      'Mean (μ): ${formatPressure(meanMetric.mean)} • SD (σ): ${formatPressure(meanMetric.standardDeviation)}',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontFamily: 'monospace',
                         fontWeight: FontWeight.w600,

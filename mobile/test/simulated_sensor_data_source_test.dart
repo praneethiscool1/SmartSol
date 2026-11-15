@@ -9,9 +9,14 @@ void main() {
       const Duration(milliseconds: 130),
       sequence: 1,
     );
+    // Stance is ~60% of the 1080 ms stride, so toe-off happens near 570 ms.
     final toeOff = source.frameAt(
-      const Duration(milliseconds: 910),
+      const Duration(milliseconds: 570),
       sequence: 9,
+    );
+    final swing = source.frameAt(
+      const Duration(milliseconds: 900),
+      sequence: 45,
     );
 
     expect(heelStrike.loads, hasLength(SensorZone.values.length));
@@ -28,6 +33,24 @@ void main() {
       toeOff.valueFor(SensorZone.bigToe),
       greaterThan(toeOff.valueFor(SensorZone.heelLateral)),
     );
+    // Swing phase: foot is in the air, so every zone reads zero.
+    expect(swing.loads.every((value) => value == 0), isTrue);
+  });
+
+  test('simulator peak pressures stay within realistic walking range', () {
+    final source = SimulatedSensorDataSource();
+    var heelPeak = 0.0;
+    var forefootPeak = 0.0;
+    for (var ms = 0; ms < 1080; ms += 10) {
+      final f = source.frameAt(Duration(milliseconds: ms), sequence: ms);
+      heelPeak = [heelPeak, f.valueFor(SensorZone.heelMedial)]
+          .reduce((a, b) => a > b ? a : b);
+      forefootPeak = [forefootPeak, f.valueFor(SensorZone.mth2_3)]
+          .reduce((a, b) => a > b ? a : b);
+    }
+    // index x 4 = kPa: heel ~230-300 kPa, MTH2-3 ~280-380 kPa.
+    expect(heelPeak * 4, inInclusiveRange(200, 320));
+    expect(forefootPeak * 4, inInclusiveRange(260, 400));
   });
 
   test('simulator defaults to 20 ms interval and 50 Hz target frequency', () {

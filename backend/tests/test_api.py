@@ -1,8 +1,11 @@
 import asyncio
 
 import httpx
+import pytest
+from pydantic import ValidationError
 
 from backend.app.main import app
+from backend.app.schemas.session import ZoneSummary
 
 
 def _request(method: str, path: str, **kwargs: object) -> httpx.Response:
@@ -81,3 +84,24 @@ def test_model_status_never_claims_a_trained_model() -> None:
     response = _request("GET", "/api/v1/models/status")
     assert response.status_code == 200
     assert response.json()["trained_model_available"] is False
+
+
+def test_zone_summary_numerical_tolerance() -> None:
+    # Within 1e-6 epsilon tolerance should pass without throwing validation error
+    summary = ZoneSummary(
+        zone="heel_medial",
+        minimum_load_index=10.0,
+        average_load_index=50.0000000001,
+        maximum_load_index=50.0,
+    )
+    assert summary.average_load_index == 50.0000000001
+
+    # Outside tolerance must fail validation
+    with pytest.raises(ValidationError):
+        ZoneSummary(
+            zone="heel_medial",
+            minimum_load_index=10.0,
+            average_load_index=50.001,
+            maximum_load_index=50.0,
+        )
+
