@@ -25,6 +25,12 @@ Never read/print/commit backend/.env. Keep the 8-zone order, offline-first, two-
 (new helper `_regionPeakIndex`, values via `indexToKpa`, text like `S1: 276  →  S2: 290 kPa`, diff `+14 kPa (+5.1%)`)
 instead of swing-diluted average indices. Verified with `flutter analyze` (0 issues), `flutter test test/session_comparison_test.dart` (20/20 passed), and full `flutter test` (142/142 passed). No test assertions broke.
 
+- [x] ## 3c. Edit by Claude — TESTED & VERIFIED
+`backend/app/services/gemini_service.py` — `_safe_payload` now also sends `zone_peak_load_indices`
+(from `maximum_load_index`) and the prompt tells Gemini to quote peaks, not swing-diluted averages.
+Verified with `pytest backend/tests` (16/16 passed). Added regression assertions in `test_gemini_api.py`
+confirming `zone_peak_load_indices` presence and values. Verified `ZoneSummary.maximum_load_index` in `session.py`.
+
 ## 4. Finish - COMPLETED
 - Full verification suite clean:
   - `flutter analyze`: 0 issues found

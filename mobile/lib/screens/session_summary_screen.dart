@@ -17,6 +17,7 @@ import '../widgets/demo_banner.dart';
 import '../widgets/foot_pressure_map.dart';
 import '../widgets/gait_phase_card.dart';
 import '../widgets/pressure_legend.dart';
+import '../widgets/pressure_mat_panel.dart';
 import '../widgets/session_chart.dart';
 import '../widgets/zone_distribution_card.dart';
 import 'ai_report_screen.dart';
@@ -739,15 +740,18 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     const SizedBox(height: 16),
 
                     // Plantar visualization
-                    Center(
-                      child: SizedBox(
-                        height: 250,
-                        child: FootPressureMap(
-                          loads: _averageLoads,
-                          colTrajectory: _colTrajectory,
-                          showTrajectory:
-                              _plantarMode == PlantarDisplayMode.trajectory,
-                          showHeatmap: true,
+                    PressureMatPanel(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: SizedBox(
+                          height: 250,
+                          child: FootPressureMap(
+                            loads: _averageLoads,
+                            colTrajectory: _colTrajectory,
+                            showTrajectory:
+                                _plantarMode == PlantarDisplayMode.trajectory,
+                            showHeatmap: true,
+                          ),
                         ),
                       ),
                     ),

@@ -123,6 +123,8 @@ def test_gemini_safe_payload_excludes_raw_frames_and_identifiers() -> None:
     session = routes.SessionAnalysisRequest.model_validate(_payload())
     analysis = routes.analysis_service.analyze(session)
     payload = service._safe_payload(session, analysis)
+    assert "zone_peak_load_indices" in payload
+    assert payload["zone_peak_load_indices"]["heel_medial"] == 70
     serialized = json.dumps(payload)
     assert "raw_frame" not in serialized
     assert "device_id" not in serialized

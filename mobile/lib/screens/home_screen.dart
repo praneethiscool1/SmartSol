@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../controllers/session_controller.dart';
 import '../models/personal_baseline.dart';
+import '../models/sensor_zone.dart';
 import '../models/walking_session.dart';
 import '../services/personal_baseline_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../utils/pressure_units.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/foot_pressure_map.dart';
+import '../widgets/pressure_legend.dart';
+import '../widgets/pressure_mat_panel.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -33,7 +37,6 @@ class HomeScreen extends StatelessWidget {
         final latest = sessions.isEmpty ? null : sessions.first;
         final theme = Theme.of(context);
         final colorScheme = theme.colorScheme;
-        final semantic = context.semanticColors;
 
         // Cumulative statistics
         final totalSessions = sessions.length;
@@ -45,11 +48,17 @@ class HomeScreen extends StatelessWidget {
           0,
           (sum, s) => sum + s.activeDuration.inSeconds,
         );
-        final averageLoad = totalSessions == 0
+        // Typical peak pressure across sessions (falls back to the mean for
+        // older sessions that stored no peak).
+        final averagePeak = totalSessions == 0
             ? 0.0
             : sessions.fold<double>(
                   0,
-                  (sum, s) => sum + s.metrics.meanLoad,
+                  (sum, s) =>
+                      sum +
+                      (s.metrics.peakLoad > 0
+                          ? s.metrics.peakLoad
+                          : s.metrics.meanLoad),
                 ) /
                 totalSessions;
 
@@ -73,7 +82,7 @@ class HomeScreen extends StatelessWidget {
                   height: 44,
                   decoration: BoxDecoration(
                     color: colorScheme.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
                     Icons.monitor_heart_outlined,
@@ -88,10 +97,7 @@ class HomeScreen extends StatelessWidget {
                     children: <Widget>[
                       Text(
                         'SmartSol Plantar Monitor',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                        ),
+                        style: theme.textTheme.titleMedium,
                       ),
                       Text(
                         latest != null
@@ -109,79 +115,11 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 18),
 
-            // Hero Recording Card
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: controller.hasActiveSession
-                                ? semantic.successColor.withValues(alpha: 0.15)
-                                : colorScheme.primaryContainer.withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            controller.hasActiveSession
-                                ? Icons.directions_walk
-                                : Icons.sensors,
-                            size: 22,
-                            color: controller.hasActiveSession
-                                ? semantic.successColor
-                                : colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                controller.hasActiveSession
-                                    ? 'Session in progress'
-                                    : 'Simulator connected',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                controller.hasActiveSession
-                                    ? 'Duration: ${formatDuration(controller.activeDuration)}'
-                                    : '50 Hz decoupled ingestion • Ready',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: onOpenLiveSession,
-                        icon: Icon(
-                          controller.hasActiveSession
-                              ? Icons.play_arrow
-                              : Icons.play_circle_outline,
-                        ),
-                        label: Text(
-                          controller.hasActiveSession
-                              ? 'Return to active session'
-                              : 'Start walking session',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            // Hero: the pressure mat
+            _HeroMat(
+              controller: controller,
+              latest: latest,
+              onOpenLiveSession: onOpenLiveSession,
             ),
             const SizedBox(height: 20),
 
@@ -208,9 +146,9 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _StatMetricTile(
-                    label: 'Mean pressure',
-                    value: averageLoad > 0
-                        ? formatPressureValue(averageLoad)
+                    label: 'Typical peak',
+                    value: averagePeak > 0
+                        ? formatPressureValue(averagePeak)
                         : '—',
                     unit: 'kPa',
                     icon: Icons.compress,
@@ -228,12 +166,7 @@ class HomeScreen extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
-                Text(
-                  'Recent sessions',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                Text('Recent sessions', style: theme.textTheme.titleMedium),
                 if (sessions.length > 3 && onNavigateToTab != null)
                   TextButton(
                     onPressed: () => onNavigateToTab!(1),
@@ -260,9 +193,7 @@ class HomeScreen extends StatelessWidget {
                       const SizedBox(height: 10),
                       Text(
                         'No recorded sessions yet',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: theme.textTheme.titleSmall,
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -281,6 +212,7 @@ class HomeScreen extends StatelessWidget {
                 (session) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Card(
+                    clipBehavior: Clip.antiAlias,
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -290,7 +222,7 @@ class HomeScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: colorScheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
                           Icons.directions_walk,
@@ -303,7 +235,7 @@ class HomeScreen extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        '${formatDuration(session.activeDuration)} • ${session.metrics.estimatedSteps} steps • Load ${session.metrics.meanLoad.toStringAsFixed(1)}',
+                        '${formatDuration(session.activeDuration)} • ${session.metrics.estimatedSteps} steps • Peak ${formatPressure(session.metrics.peakLoad > 0 ? session.metrics.peakLoad : session.metrics.meanLoad)}',
                         style: TextStyle(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: 12,
@@ -346,7 +278,7 @@ class HomeScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: colorScheme.error.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: colorScheme.error.withValues(alpha: 0.3),
                   ),
@@ -360,6 +292,157 @@ class HomeScreen extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The hero of the app: a dark pressure-mat panel showing the live foot map
+/// while recording, or the peak-pressure map of the last session otherwise.
+class _HeroMat extends StatelessWidget {
+  const _HeroMat({
+    required this.controller,
+    required this.latest,
+    required this.onOpenLiveSession,
+  });
+
+  final SessionController controller;
+  final WalkingSession? latest;
+  final Future<void> Function() onOpenLiveSession;
+
+  @override
+  Widget build(BuildContext context) {
+    final live = controller.hasActiveSession;
+    final zones = SensorZone.values;
+
+    final List<double> loads;
+    if (live) {
+      loads = controller.currentFrame?.loads ??
+          List<double>.filled(zones.length, 0);
+    } else if (latest != null) {
+      loads = zones
+          .map((z) => latest!.metrics.maximumByZone[z] ?? 0.0)
+          .toList(growable: false);
+    } else {
+      loads = List<double>.filled(zones.length, 0);
+    }
+    final peak = loads.fold<double>(0, (a, b) => a > b ? a : b);
+
+    return PressureMatPanel(
+      child: Builder(
+        builder: (context) {
+          // Inside the panel the dark theme applies.
+          final theme = Theme.of(context);
+          final scheme = theme.colorScheme;
+          final mat = context.semanticColors;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: live
+                          ? mat.successColor.withValues(alpha: 0.18)
+                          : scheme.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      live ? Icons.directions_walk : Icons.sensors,
+                      size: 22,
+                      color: live ? mat.successColor : scheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          live ? 'Session in progress' : 'Simulator connected',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        Text(
+                          live
+                              ? 'Duration: ${formatDuration(controller.activeDuration)}'
+                              : '50 Hz decoupled ingestion • Ready',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: mat.matMutedText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          live
+                              ? 'Peak right now'
+                              : latest != null
+                                  ? 'Peak in last session'
+                                  : 'No pressure data yet',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: mat.matMutedText,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            peak > 0 ? formatPressure(peak) : '—',
+                            style: theme.textTheme.displayMedium?.copyWith(
+                              color: mat.matText,
+                              fontSize: 40,
+                              height: 1.05,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          peak > 0
+                              ? pressureBand(peak)
+                              : 'Start a session to see your map',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: mat.matMutedText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    height: 230,
+                    child: FootPressureMap(loads: loads),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const PressureLegend(),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onOpenLiveSession,
+                  icon: Icon(live ? Icons.play_arrow : Icons.play_circle_outline),
+                  label: Text(
+                    live ? 'Return to active session' : 'Start walking session',
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -424,10 +507,10 @@ class _StatMetricTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
         color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.panelRadius),
         border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
@@ -449,19 +532,17 @@ class _StatMetricTile extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-            ),
+            style: theme.textTheme.headlineSmall?.copyWith(height: 1.0),
           ),
+          const SizedBox(height: 2),
           Text(
             unit,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
-              fontSize: 10,
+              fontSize: 11,
             ),
           ),
         ],
@@ -507,9 +588,7 @@ class _PersonalBaselineCard extends StatelessWidget {
                     isEstablished
                         ? 'Personal baseline established'
                         : 'Establishing personal baseline ($count/$requiredCount)',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: theme.textTheme.titleSmall,
                   ),
                 ),
               ],

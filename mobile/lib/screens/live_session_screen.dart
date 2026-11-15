@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../controllers/session_controller.dart';
 import '../models/sensor_zone.dart';
 import '../services/backend_gateway.dart';
+import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/demo_banner.dart';
 import '../widgets/foot_pressure_map.dart';
 import '../widgets/pressure_legend.dart';
+import '../widgets/pressure_mat_panel.dart';
 import '../widgets/sensor_reading_card.dart';
 import 'session_summary_screen.dart';
 
@@ -101,7 +103,8 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
                       ],
                     ),
                     SizedBox(height: isCompact ? 10 : 16),
-                    Card(
+                    PressureMatPanel(
+                      padding: EdgeInsets.zero,
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
                           isCompact ? 14 : 20,
@@ -120,7 +123,10 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
                             const SizedBox(height: 6),
                             Text(
                               'Eight measured zones are shown directly; no extra sensor readings are inferred between them.',
-                              style: Theme.of(context).textTheme.bodySmall,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: AppSemanticColors.dark.matMutedText,
+                                  ),
                               textAlign: TextAlign.center,
                             ),
                           ],
@@ -159,13 +165,11 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
             decoration: BoxDecoration(
               color: Theme.of(context).cardTheme.color ??
                   Theme.of(context).colorScheme.surface,
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, -2),
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
                 ),
-              ],
+              ),
             ),
             child: SafeArea(
               top: false,
@@ -205,12 +209,12 @@ class _InfoChip extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Row(
         children: <Widget>[
-          Icon(icon, size: 20),
+          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 8),
           Expanded(
             child: Column(

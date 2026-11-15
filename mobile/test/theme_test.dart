@@ -60,8 +60,8 @@ void main() {
 
       final semantics = theme.extension<AppSemanticColors>();
       expect(semantics, isNotNull);
-      expect(semantics!.footSilhouetteFill, const Color(0xFFEAF2F7));
-      expect(semantics.warningBackground, const Color(0xFFFFFBEB));
+      expect(semantics!.footSilhouetteFill, const Color(0xFFE4EAF0));
+      expect(semantics.warningBackground, const Color(0xFFFFF7E6));
     });
 
     test('dark theme has expected medical-tech palette and semantics', () {
@@ -72,8 +72,8 @@ void main() {
 
       final semantics = theme.extension<AppSemanticColors>();
       expect(semantics, isNotNull);
-      expect(semantics!.footSilhouetteFill, const Color(0xFF172534));
-      expect(semantics.warningBackground, const Color(0xFF261D11));
+      expect(semantics!.footSilhouetteFill, const Color(0xFF1B2733));
+      expect(semantics.warningBackground, const Color(0xFF2A2012));
     });
   });
 
