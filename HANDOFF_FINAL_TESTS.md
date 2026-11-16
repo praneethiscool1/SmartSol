@@ -50,10 +50,10 @@ Do NOT read or print `backend/.env` (Gemini key).
 - Measured kPa ONLY after physical calibration is validated; BLE/hardware integration only after the real board-to-phone test.
 
 ## RESULTS (Antigravity fills in)
-- analyze:
-- flutter test:
-- pytest:
-- export->Python CLI:
-- APK:
-- screenshots:
-- commit:
+- analyze: 0 issues found (clean across all mobile Dart files)
+- flutter test: 190 / 190 passed (100% pass across all 24 test suites)
+- pytest: 35 / 35 passed (100% pass across backend API, Gemini contract, SQLite migration, and ML pipeline)
+- export->Python CLI: Validated 85 frames; 1 session(s). Simulated: True. Output saved to data/pre-hardware-demo/python-verified/output.json (0 errors)
+- APK: Built successfully (mobile/build/app/outputs/flutter-apk/app-debug.apk, arm64-v8a and armeabi-v7a ABIs present)
+- screenshots: Captured in screenshots/ (home_light, home_dark, live_light, live_dark, summary_light, summary_dark) plus pre-hardware validation gallery
+- commit: 3bceef1
