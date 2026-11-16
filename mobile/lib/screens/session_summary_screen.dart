@@ -1123,8 +1123,13 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Two equal columns that fill the page width (20 px page padding on each
+    // side and a 10 px gap) instead of a fixed 160 px that left a blank strip
+    // on wider phones.
+    final cardWidth = ((MediaQuery.sizeOf(context).width - 40 - 10) / 2)
+        .floorToDouble();
     return SizedBox(
-      width: 160,
+      width: cardWidth,
       child: Card(
         elevation: 0,
         shape: RoundedRectangleBorder(

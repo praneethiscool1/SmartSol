@@ -27,6 +27,12 @@ Do NOT read or print `backend/.env` (Gemini key).
 - `screens/live_session_screen.dart`: stream-status value is sentence case ('Recording', 'Paused', ...) instead of 'RECORDING'.
   Update live-session tests that look for upper-case phase names.
 
+## Batch 5 (after screenshot review, untested)
+- `screens/session_summary_screen.dart` `_MetricCard`: width is now (screen width - 50) / 2 instead of fixed 160 (screenshots showed a blank strip
+  on the right). Re-run overflow tests at 320x568 (card width 135) and 360x640; re-capture ALL screenshots from the CURRENT build
+  (the ones in screenshots/ pre-date the kPa restore: they still show 'DEMO / SIMULATED DATA', 'RECORDING', 'High' and the removed
+  'Healthy walking is typically about 250 kPa...' sentence).
+
 ## Required steps (in order)
 1. `cd mobile; flutter analyze` -> must be 0 issues. Fix compile errors (check the nested-quote interpolation in ai_report_screen Technical details).
 2. `flutter test` -> update expected strings/finders (see lists above and in the two other handoffs). Never delete or weaken a test; update
