@@ -73,3 +73,44 @@ def test_participant_wise_split_rejects_nan_targets() -> None:
     with pytest.raises(DataReadinessError, match="missing values"):
         participant_wise_split(features, target_column="label")
 
+
+
+@pytest.mark.parametrize("column,value", [("source_type", "unknown"), ("participant_id", None), ("timestamp_ms", float("inf")), ("timestamp_ms", "broken")])
+def test_invalid_metadata_returns_validation_errors(column, value):
+    frames = _simulated_frames()
+    frames[column] = frames[column].astype(object)
+    frames.loc[0, column] = value
+    assert not validate_frame_dataset(frames).valid
+
+
+def test_out_of_order_timestamps_are_not_silently_sorted():
+    frames = _simulated_frames()
+    frames.loc[1, "timestamp_ms"] = 300
+    frames.loc[3, "timestamp_ms"] = 100
+    assert not validate_frame_dataset(frames).valid
+
+
+def test_mixed_provenance_within_session_is_rejected():
+    frames = _simulated_frames()
+    frames.loc[1, "source_type"] = "physical_sensor"
+    assert not validate_frame_dataset(frames).valid
+
+
+def test_mobile_import_preserves_simulated_provenance(tmp_path):
+    import json
+    from smartsol_ml.import_export import load_mobile_export
+    payload = {"export_metadata": {"export_version": "1.0"}, "session": {
+        "is_simulated": True, "frames": [
+            {"timestamp": "2026-11-15T10:00:00.000", "loads": [10] * 8},
+            {"timestamp": "2026-11-15T10:00:00.020", "loads": [20] * 8}]}}
+    path = tmp_path / "demo.json"
+    path.write_text(json.dumps(payload))
+    frame = load_mobile_export(path, participant_id="demo-participant")
+    assert frame.source_type.eq("simulated").all()
+    assert frame.timestamp_ms.tolist() == [0, 20]
+    features = extract_session_features(frame)
+    assert features.mean_load_index.iloc[0] == 15
+    payload["session"]["is_simulated"] = "false"
+    path.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="provenance"):
+        load_mobile_export(path, participant_id="demo-participant")

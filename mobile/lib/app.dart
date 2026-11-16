@@ -9,6 +9,7 @@ import 'screens/insights_screen.dart';
 import 'screens/live_session_screen.dart';
 import 'screens/session_summary_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/recording_setup_screen.dart';
 import 'services/backend_client.dart';
 import 'services/backend_gateway.dart';
 import 'theme/app_theme.dart';
@@ -29,13 +30,14 @@ class SmartSolApp extends StatefulWidget {
   State<SmartSolApp> createState() => _SmartSolAppState();
 }
 
-class _SmartSolAppState extends State<SmartSolApp> {
+class _SmartSolAppState extends State<SmartSolApp> with WidgetsBindingObserver {
   late final BackendGateway _backend;
   late final ThemeController _themeController;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _backend = widget.backend ?? BackendClient();
     _themeController = widget.themeController ?? ThemeController();
     _themeController.initialize();
@@ -43,7 +45,17 @@ class _SmartSolAppState extends State<SmartSolApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden) &&
+        widget.controller.phase == SessionPhase.recording) {
+      widget.controller.pause();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (widget.themeController == null) {
       _themeController.dispose();
     }
@@ -110,8 +122,12 @@ class _SmartSolShellState extends State<SmartSolShell> {
 
   Future<void> _openLiveSession() async {
     if (!widget.controller.hasActiveSession) {
-      final started = await widget.controller.start();
-      if (!started || !mounted) return;
+      final started = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => RecordingSetupScreen(controller: widget.controller),
+        ),
+      );
+      if (started != true || !mounted) return;
     }
     if (!mounted) return;
     await Navigator.of(context).push(

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import 'sensor_frame.dart';
 import 'walking_session.dart';
 
@@ -43,8 +44,7 @@ class SamplingIntervalStats {
 
     for (var i = 1; i < frames.length; i++) {
       // Calculate microsecond-resolution difference as fractional milliseconds
-      final diffUs = frames[i]
-          .timestamp
+      final diffUs = frames[i].timestamp
           .difference(frames[i - 1].timestamp)
           .inMicroseconds;
       final intervalMs = diffUs >= 0 ? diffUs / 1000.0 : 0.0;
@@ -90,7 +90,8 @@ class SamplingIntervalStats {
         medianIntervalMs: (json['median_interval_ms'] as num).toDouble(),
         minIntervalMs: (json['min_interval_ms'] as num).toDouble(),
         maxIntervalMs: (json['max_interval_ms'] as num).toDouble(),
-        significantDelaysCount: (json['significant_delays_count'] as num).toInt(),
+        significantDelaysCount: (json['significant_delays_count'] as num)
+            .toInt(),
         totalIntervalsCount: (json['total_intervals_count'] as num).toInt(),
       );
 }
@@ -120,8 +121,7 @@ class SessionPipelineDiagnostics {
     this.firstToLastSpanMs,
     this.firstToLastSpanFrequencyHz,
     this.intervalStats,
-    this.timingMethodology =
-        'Background Dart Isolate acquisition with monotonic Stopwatch timestamps',
+    this.timingMethodology = 'Background Dart Isolate acquisition with monotonic Stopwatch timestamps',
   });
 
   /// Configured target frequency in Hz (e.g., 50.0 Hz).
@@ -174,8 +174,9 @@ class SessionPipelineDiagnostics {
   bool get hasMissedTicks => scheduledTicks > callbacksExecuted;
 
   /// Count of scheduled timer deadlines where no callback executed.
-  int get missedTicks =>
-      scheduledTicks > callbacksExecuted ? scheduledTicks - callbacksExecuted : 0;
+  int get missedTicks => scheduledTicks > callbacksExecuted
+      ? scheduledTicks - callbacksExecuted
+      : 0;
 
   /// True if any frame was dropped between stream emission and storage.
   ///
@@ -188,8 +189,7 @@ class SessionPipelineDiagnostics {
   /// recording buffer because the session is no longer active, representing a clean lifecycle
   /// boundary rather than data loss.
   bool get hasDroppedFrames =>
-      framesEmitted > framesReceived ||
-      framesAccepted > framesPersisted;
+      framesEmitted > framesReceived || framesAccepted > framesPersisted;
 
   SessionPipelineDiagnostics copyWithIntervalStats(
     SamplingIntervalStats? stats,
@@ -223,8 +223,8 @@ class SessionPipelineDiagnostics {
   }) {
     final activeMs = session.activeDuration.inMilliseconds;
     const intervalMs = 20;
-    final scheduledTicks = scheduledTicksOverride ??
-        (activeMs > 0 ? (activeMs ~/ intervalMs) : 0);
+    final scheduledTicks =
+        scheduledTicksOverride ?? (activeMs > 0 ? (activeMs ~/ intervalMs) : 0);
     final frameCount = session.frames.length;
     final callbacksExecuted = callbacksExecutedOverride ?? frameCount;
 
@@ -264,7 +264,9 @@ class SessionPipelineDiagnostics {
     'frames_accepted': framesAccepted,
     'frames_persisted': framesPersisted,
     'active_duration_ms': activeDurationMs,
-    'observed_frequency_hz': double.parse(observedFrequencyHz.toStringAsFixed(2)),
+    'observed_frequency_hz': double.parse(
+      observedFrequencyHz.toStringAsFixed(2),
+    ),
     'first_to_last_span_ms': firstToLastSpanMs,
     'first_to_last_span_frequency_hz': firstToLastSpanFrequencyHz != null
         ? double.parse(firstToLastSpanFrequencyHz!.toStringAsFixed(2))
@@ -298,7 +300,6 @@ class SessionPipelineDiagnostics {
                 json['sampling_interval_distribution'] as Map<String, dynamic>,
               )
             : null,
-        timingMethodology: json['timing_methodology'] as String? ??
-            'Background Dart Isolate acquisition with monotonic Stopwatch timestamps',
+        timingMethodology: json['timing_methodology'] as String? ?? 'Background Dart Isolate acquisition with monotonic Stopwatch timestamps',
       );
 }

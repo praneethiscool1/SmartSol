@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../utils/pressure_units.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/recovery_card.dart';
 import '../widgets/foot_pressure_map.dart';
 import '../widgets/pressure_legend.dart';
 import '../widgets/pressure_mat_panel.dart';
@@ -48,29 +49,34 @@ class HomeScreen extends StatelessWidget {
           0,
           (sum, s) => sum + s.activeDuration.inSeconds,
         );
-        // Typical peak pressure across sessions (falls back to the mean for
+        // Typical peak load across sessions (falls back to the mean for
         // older sessions that stored no peak).
         final averagePeak = totalSessions == 0
             ? 0.0
             : sessions.fold<double>(
-                  0,
-                  (sum, s) =>
-                      sum +
-                      (s.metrics.peakLoad > 0
-                          ? s.metrics.peakLoad
-                          : s.metrics.meanLoad),
-                ) /
-                totalSessions;
+                    0,
+                    (sum, s) =>
+                        sum +
+                        (s.metrics.peakLoad > 0
+                            ? s.metrics.peakLoad
+                            : s.metrics.meanLoad),
+                  ) /
+                  totalSessions;
 
         // Baseline computation
         final baseline = const PersonalBaselineService().build(
-          sessions,
+          latest == null
+              ? sessions
+              : sessions.where(
+                  (s) => PersonalBaselineService.contextsMatch(s, latest),
+                ),
           isSimulated: true,
         );
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           children: <Widget>[
+            RecoveryCard(controller: controller),
             const DemoBanner(),
             const SizedBox(height: 16),
 
@@ -188,7 +194,9 @@ class HomeScreen extends StatelessWidget {
                       Icon(
                         Icons.directions_walk_outlined,
                         size: 36,
-                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Text(
@@ -316,7 +324,8 @@ class _HeroMat extends StatelessWidget {
 
     final List<double> loads;
     if (live) {
-      loads = controller.currentFrame?.loads ??
+      loads =
+          controller.currentFrame?.loads ??
           List<double>.filled(zones.length, 0);
     } else if (latest != null) {
       loads = zones
@@ -366,7 +375,7 @@ class _HeroMat extends StatelessWidget {
                         Text(
                           live
                               ? 'Duration: ${formatDuration(controller.activeDuration)}'
-                              : '50 Hz decoupled ingestion • Ready',
+                              : '50 samples/sec • Ready',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: mat.matMutedText,
                           ),
@@ -388,8 +397,8 @@ class _HeroMat extends StatelessWidget {
                           live
                               ? 'Peak right now'
                               : latest != null
-                                  ? 'Peak in last session'
-                                  : 'No pressure data yet',
+                              ? 'Peak in last session'
+                              : 'No pressure data yet',
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: mat.matMutedText,
                           ),
@@ -420,10 +429,7 @@ class _HeroMat extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  SizedBox(
-                    height: 230,
-                    child: FootPressureMap(loads: loads),
-                  ),
+                  SizedBox(height: 230, child: FootPressureMap(loads: loads)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -433,7 +439,9 @@ class _HeroMat extends StatelessWidget {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: onOpenLiveSession,
-                  icon: Icon(live ? Icons.play_arrow : Icons.play_circle_outline),
+                  icon: Icon(
+                    live ? Icons.play_arrow : Icons.play_circle_outline,
+                  ),
                   label: Text(
                     live ? 'Return to active session' : 'Start walking session',
                   ),
@@ -469,10 +477,7 @@ class _SensorStatusBadge extends StatelessWidget {
           Container(
             width: 7,
             height: 7,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
           Text(
@@ -580,7 +585,9 @@ class _PersonalBaselineCard extends StatelessWidget {
                       ? Icons.verified_outlined
                       : Icons.pending_actions_outlined,
                   size: 20,
-                  color: isEstablished ? semantic.successColor : colorScheme.primary,
+                  color: isEstablished
+                      ? semantic.successColor
+                      : colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -596,7 +603,7 @@ class _PersonalBaselineCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               isEstablished
-                  ? 'Your baseline reference is established from $count simulated sessions (approx. kPa scale, full scale = 400 kPa). Baseline mean pressure: ${meanMetric != null ? formatPressure(meanMetric.mean) : '—'}.'
+                  ? 'Your baseline reference is established from $count simulated sessions (demo kPa scale). Baseline mean pressure: ${meanMetric != null ? formatPressure(meanMetric.mean) : '—'}.'
                   : 'Record at least $requiredCount valid walking sessions to establish your individual reference load profile.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,

@@ -208,10 +208,7 @@ class BackendClient implements BackendGateway {
       } on FormatException {
         // Retain the safe status-only message for non-JSON proxy responses.
       }
-      throw BackendResponseException(
-        message,
-        statusCode: response.statusCode,
-      );
+      throw BackendResponseException(message, statusCode: response.statusCode);
     }
     dynamic decoded;
     try {

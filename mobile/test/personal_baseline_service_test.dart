@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smartsol_mobile/models/personal_baseline.dart';
 import 'package:smartsol_mobile/models/sensor_frame.dart';
 import 'package:smartsol_mobile/models/walking_session.dart';
 import 'package:smartsol_mobile/services/analytics_service.dart';
@@ -47,6 +48,66 @@ void main() {
     expect(notReady, isNull);
     expect(established, isNotNull);
     expect(established!.baseline.sessionCount, 5);
+  });
+  test('future sessions cannot establish a historical reference', () {
+    const service = PersonalBaselineService();
+    expect(
+      service.compareMeanLoad(_session(0), List.generate(6, _session)),
+      isNull,
+    );
+    final candidate = _session(5);
+    final comparison = service.compareMeanLoad(
+      candidate,
+      List.generate(9, _session),
+    );
+    expect(comparison!.baseline.sessionCount, 5);
+  });
+
+  test('each metric requires five contributing reference sessions', () {
+    const baseline = PersonalBaseline(
+      sessionCount: 5,
+      requiredSessionCount: 5,
+      isSimulatedReference: true,
+      metrics: {
+        'Cadence estimate': BaselineMetric(
+          name: 'Cadence estimate',
+          mean: 100,
+          standardDeviation: 2,
+          sessionCount: 1,
+        ),
+      },
+    );
+    expect(
+      const PersonalBaselineService().compareValueWithBaseline(
+        120,
+        'Cadence estimate',
+        baseline,
+      ),
+      isNull,
+    );
+  });
+
+  test('an unusual single session does not establish persistent deviation', () {
+    const baseline = PersonalBaseline(
+      sessionCount: 5,
+      requiredSessionCount: 5,
+      isSimulatedReference: true,
+      metrics: {
+        'Mean load index': BaselineMetric(
+          name: 'Mean load index',
+          mean: 20,
+          standardDeviation: 2,
+          sessionCount: 5,
+        ),
+      },
+    );
+    final comparison = const PersonalBaselineService().compareValueWithBaseline(
+      40,
+      'Mean load index',
+      baseline,
+    )!;
+    expect(comparison.isUnusualComparedWithBaseline, isTrue);
+    expect(comparison.isPersistentDeviationCandidate, isFalse);
   });
 }
 

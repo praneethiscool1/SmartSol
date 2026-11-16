@@ -26,17 +26,13 @@ class DemoBanner extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          Icon(
-            Icons.science_outlined,
-            color: semantic.demoBadgeText,
-            size: 18,
-          ),
+          Icon(Icons.science_outlined, color: semantic.demoBadgeText, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               compact
-                  ? 'DEMO / SIMULATED DATA'
-                  : 'DEMO / SIMULATED DATA — NOT REAL SENSOR MEASUREMENTS',
+                  ? 'Demo — simulated pressure'
+                  : 'Demo — simulated pressure, not real sensor measurements',
               style: textStyle,
             ),
           ),

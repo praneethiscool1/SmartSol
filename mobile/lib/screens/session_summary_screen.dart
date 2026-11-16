@@ -24,10 +24,7 @@ import 'ai_report_screen.dart';
 import 'session_comparison_screen.dart';
 import 'session_replay_screen.dart';
 
-enum PlantarDisplayMode {
-  heatmap,
-  trajectory,
-}
+enum PlantarDisplayMode { heatmap, trajectory }
 
 class SessionSummaryScreen extends StatefulWidget {
   const SessionSummaryScreen({
@@ -72,7 +69,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 
   void _computeAggregates() {
     final session = widget.session;
-    // Peak pressure per zone: the figure healthy-gait references report
+    // Peak load per zone: the figure healthy-gait references report
     // (session averages include the swing phase and would look unrealistically
     // low).
     _averageLoads = SensorZone.values
@@ -81,14 +78,15 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 
     const colService = CentreOfLoadService();
     final cycles = session.metrics.gaitAnalysis.cycles;
-    _colTrajectory = colService.computeAveragedCycleTrajectory(
+    _colTrajectory =
+        colService.computeAveragedCycleTrajectory(
           frames: session.frames,
           cycles: cycles,
         ) ??
         colService.computeTrajectory(session.frames).points;
   }
 
-  /// Peak pressure (as load index) for each foot region, highest first.
+  /// Peak load (as load index) for each foot region, highest first.
   Map<String, double> _regionalPeaks(Map<SensorZone, double> peaks) {
     double peakOf(List<SensorZone> zones) => zones
         .map((z) => peaks[z] ?? 0.0)
@@ -104,10 +102,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
         SensorZone.mth2_3,
         SensorZone.mth5,
       ]),
-      'Toes': peakOf(const <SensorZone>[
-        SensorZone.bigToe,
-        SensorZone.toes2_4,
-      ]),
+      'Toes': peakOf(const <SensorZone>[SensorZone.bigToe, SensorZone.toes2_4]),
     };
     return regions;
   }
@@ -117,9 +112,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError
-            ? Theme.of(context).colorScheme.error
-            : null,
+        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
       ),
     );
   }
@@ -406,9 +399,9 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   void _showComparePicker() {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final otherSessions = widget.controller.history.where(
-      (s) => s.id != null && s.id != widget.session.id,
-    ).toList(growable: false);
+    final otherSessions = widget.controller.history
+        .where((s) => s.id != null && s.id != widget.session.id)
+        .toList(growable: false);
 
     if (otherSessions.isEmpty) {
       _showFeedback('No other recorded sessions available to compare.');
@@ -573,9 +566,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             const SizedBox(height: 4),
             Text(
               'Completed locally • ${formatDuration(session.activeDuration)} active duration',
-              style: TextStyle(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
 
@@ -637,7 +628,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
               runSpacing: 10,
               children: <Widget>[
                 _MetricCard(
-                  label: 'Peak pressure',
+                  label: 'Peak load',
                   value: formatPressure(metrics.peakLoad),
                   subtitle: pressureBand(metrics.peakLoad),
                   icon: Icons.compress,
@@ -714,7 +705,9 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                               visualDensity: VisualDensity.compact,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               textStyle: WidgetStateProperty.all(
-                                theme.textTheme.labelSmall?.copyWith(fontSize: 11),
+                                theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11,
+                                ),
                               ),
                             ),
                             segments: const <ButtonSegment<PlantarDisplayMode>>[
@@ -758,7 +751,8 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     const SizedBox(height: 14),
 
                     // Legend when trajectory mode is active
-                    if (_plantarMode == PlantarDisplayMode.trajectory) ...<Widget>[
+                    if (_plantarMode ==
+                        PlantarDisplayMode.trajectory) ...<Widget>[
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -768,8 +762,9 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                           color: colorScheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: colorScheme.outlineVariant
-                                .withValues(alpha: 0.4),
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.4,
+                            ),
                           ),
                         ),
                         child: Wrap(
@@ -842,7 +837,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Estimated from eight normalized zone indices. Demonstrates simulated stance progression; not a clinically validated laboratory Centre of Pressure.',
+                        'Estimated from the eight sensor zones. Demonstrates simulated stance progression; not a clinically validated laboratory Centre of Pressure.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: 11.5,
@@ -850,7 +845,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                       ),
                     ] else ...<Widget>[
                       Text(
-                        'Number in each zone = peak pressure in kPa. Healthy walking is typically about 250 kPa under the heel and 300 kPa under the ball of the foot.',
+                        'Number in each zone = peak pressure in kPa (simulated demo values, approximate). Colours are a display scale, not health thresholds.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: 11.5,
@@ -938,7 +933,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 
             // ─── 6. REGIONAL LOAD INDICES ──────────────────────────────
             Text(
-              'Peak pressure by region',
+              'Peak load by region',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
@@ -953,8 +948,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 ),
               ),
               child: Column(
-                children: _regionalPeaks(metrics.maximumByZone)
-                    .entries
+                children: _regionalPeaks(metrics.maximumByZone).entries
                     .map(
                       (entry) => ListTile(
                         title: Text(entry.key),
@@ -1013,8 +1007,9 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     insight.message,
                     style: TextStyle(
                       color: insight.caution
-                          ? context.semanticColors.warningText
-                              .withValues(alpha: 0.9)
+                          ? context.semanticColors.warningText.withValues(
+                              alpha: 0.9,
+                            )
                           : null,
                     ),
                   ),
@@ -1059,20 +1054,17 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     const SizedBox(height: 10),
                     _LimitationItem(
                       icon: Icons.speed_outlined,
-                      text:
-                          'Pressure is shown in kPa using an estimated scale (full scale = 400 kPa). Simulated demo data is approximate, not a calibrated measurement.',
+                      text: 'Pressure is shown in kPa using a demo scale (100 index points = 400 kPa). No physical calibration exists yet, so values are approximate. Simulated recordings are demonstrations, not sensor measurements.',
                     ),
                     const SizedBox(height: 6),
                     _LimitationItem(
                       icon: Icons.alt_route_outlined,
-                      text:
-                          'Estimated Centre of Load (CoL) and gait phases are single-insole engineering models; not laboratory force-plate or optical motion-capture measurements.',
+                      text: 'Estimated Centre of Load (CoL) and gait phases are single-insole engineering models; not laboratory force-plate or optical motion-capture measurements.',
                     ),
                     const SizedBox(height: 6),
                     _LimitationItem(
                       icon: Icons.person_outline,
-                      text:
-                          'Personal baseline is an individual within-person reference from simulated sessions; not a normative population range or clinical diagnosis.',
+                      text: 'Personal baseline is an individual within-person reference from simulated sessions; not a normative population range or clinical diagnosis.',
                     ),
                   ],
                 ),
@@ -1138,9 +1130,7 @@ class _MetricCard extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
           side: BorderSide(
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
+            color: Theme.of(context).colorScheme.outlineVariant
                 .withValues(alpha: 0.6),
           ),
         ),

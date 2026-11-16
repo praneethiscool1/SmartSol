@@ -91,7 +91,7 @@ void main() {
 
       expect(find.byType(DemoBanner), findsOneWidget);
       expect(
-        find.text('DEMO / SIMULATED DATA — NOT REAL SENSOR MEASUREMENTS'),
+        find.text('Demo — simulated pressure, not real sensor measurements'),
         findsOneWidget,
       );
     });
@@ -109,7 +109,7 @@ void main() {
 
       expect(find.byType(DemoBanner), findsOneWidget);
       expect(
-        find.text('DEMO / SIMULATED DATA — NOT REAL SENSOR MEASUREMENTS'),
+        find.text('Demo — simulated pressure, not real sensor measurements'),
         findsOneWidget,
       );
     });
@@ -121,9 +121,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.darkTheme,
-          home: Scaffold(
-            body: FootPressureMap(frame: session.frames.first),
-          ),
+          home: Scaffold(body: FootPressureMap(frame: session.frames.first)),
         ),
       );
       await tester.pump();

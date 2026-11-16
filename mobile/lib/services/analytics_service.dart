@@ -73,7 +73,11 @@ class AnalyticsService {
     if (activeDuration < const Duration(seconds: 5)) {
       flags.add('Record at least five seconds for a more useful demo summary.');
     }
-    flags.add('Simulated demo data in approximate kPa — not clinical pressure or diagnosis.');
+    if (frames.any((f) => f.isSimulated)) {
+      flags.add(
+        'Simulated demo data in normalized load indices — not clinical pressure or diagnosis.',
+      );
+    }
     final gaitAnalysis = _analyseGait(
       frames: frames,
       activeDuration: activeDuration,
@@ -146,6 +150,17 @@ class AnalyticsService {
     final overall = frames.map((frame) => frame.meanLoad).toList();
     if (overall.isEmpty || overall.reduce(_max) < 12) {
       issues.add(GaitQualityIssue.lowSignal);
+    }
+    if (List.generate(
+      max(0, frames.length - 1),
+      (i) =>
+          frames[i + 1].sequence > frames[i].sequence + 1 ||
+          frames[i + 1].timestamp
+                  .difference(frames[i].timestamp)
+                  .inMilliseconds >
+              200,
+    ).any((gap) => gap)) {
+      issues.add(GaitQualityIssue.missingFrames);
     }
     final cycles = _detectCycles(frames);
     if (cycles.length < 3) issues.add(GaitQualityIssue.insufficientCycles);

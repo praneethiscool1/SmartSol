@@ -36,14 +36,12 @@ class _NoopGateway implements BackendGateway {
   @override
   Future<BackendAnalysisResponse> analyzeSession(
     BackendSessionAnalysisRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 
   @override
   Future<BackendGeminiExplanation> explainSessionWithGemini(
     BackendGeminiExplanationRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 }
 
 void main() {
@@ -87,11 +85,10 @@ void main() {
 
       // Verify each canonical zone label is rendered
       for (final zone in SensorZone.values) {
-        expect(find.text(zone.label), findsOneWidget);
+        expect(find.text(zone.plainLabel), findsOneWidget);
       }
 
-      // Verify formatted values
-      // index x 4 = kPa: 25.4 -> 102 kPa, 55.2 -> 221 kPa
+      // Verify formatted values in kPa (25.4 * 4 = 102 kPa, 55.2 * 4 = 221 kPa)
       expect(find.text('102 kPa'), findsOneWidget);
       expect(find.text('221 kPa'), findsOneWidget);
     });
@@ -110,7 +107,7 @@ void main() {
 
       // Should default missing zones to 0.0 without throwing
       for (final zone in SensorZone.values) {
-        expect(find.text(zone.label), findsOneWidget);
+        expect(find.text(zone.plainLabel), findsOneWidget);
       }
       expect(find.text('0 kPa'), findsNWidgets(8));
     });
@@ -118,9 +115,7 @@ void main() {
     testWidgets('toggles between Bars and Map (silhouette) views', (
       tester,
     ) async {
-      final sampleAverages = <SensorZone, double>{
-        SensorZone.heelMedial: 20.0,
-      };
+      final sampleAverages = <SensorZone, double>{SensorZone.heelMedial: 20.0};
 
       await tester.pumpWidget(
         MaterialApp(
@@ -148,7 +143,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(FootPressureMap), findsNothing);
-      expect(find.text(SensorZone.heelMedial.label), findsOneWidget);
+      expect(find.text(SensorZone.heelMedial.plainLabel), findsOneWidget);
     });
   });
 
@@ -247,79 +242,80 @@ void main() {
   // 3. GaitPhaseCard Tests
   // ───────────────────────────────────────────────────────────────────────────
   group('GaitPhaseCard', () {
-    testWidgets('aggregates valid cycles and displays durations and percentages', (
-      tester,
-    ) async {
-      final cycles = <DetectedGaitCycle>[
-        const DetectedGaitCycle(
-          startOffsetMs: 0,
-          peakOffsetMs: 300,
-          endOffsetMs: 1000,
-          peakLoadIndex: 85.0,
-        ),
-        const DetectedGaitCycle(
-          startOffsetMs: 1200,
-          peakOffsetMs: 1550,
-          endOffsetMs: 2200,
-          peakLoadIndex: 90.0,
-        ),
-      ];
+    testWidgets(
+      'aggregates valid cycles and displays durations and percentages',
+      (tester) async {
+        final cycles = <DetectedGaitCycle>[
+          const DetectedGaitCycle(
+            startOffsetMs: 0,
+            peakOffsetMs: 300,
+            endOffsetMs: 1000,
+            peakLoadIndex: 85.0,
+          ),
+          const DetectedGaitCycle(
+            startOffsetMs: 1200,
+            peakOffsetMs: 1550,
+            endOffsetMs: 2200,
+            peakLoadIndex: 90.0,
+          ),
+        ];
 
-      final analysis = GaitAnalysis(
-        cycles: cycles,
-        estimatedCadenceSpm: 105.0,
-        averageStanceDurationMs: 1000.0,
-        averageLoadingDurationMs: 325.0,
-        averageUnloadingDurationMs: 675.0,
-        stepIntervalVariabilityPercent: 4.5,
-        peakLoadVariabilityPercent: 5.2,
-        qualityIssues: <GaitQualityIssue>[],
-      );
+        final analysis = GaitAnalysis(
+          cycles: cycles,
+          estimatedCadenceSpm: 105.0,
+          averageStanceDurationMs: 1000.0,
+          averageLoadingDurationMs: 325.0,
+          averageUnloadingDurationMs: 675.0,
+          stepIntervalVariabilityPercent: 4.5,
+          peakLoadVariabilityPercent: 5.2,
+          qualityIssues: <GaitQualityIssue>[],
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: GaitPhaseCard(gaitAnalysis: analysis),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: GaitPhaseCard(gaitAnalysis: analysis),
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Gait Phase Breakdown'), findsOneWidget);
-      expect(
-        find.text('Aggregated across 2 detected cycles'),
-        findsOneWidget,
-      );
-      expect(find.text('Loading'), findsOneWidget);
-      expect(find.text('Mid-stance'), findsOneWidget);
-      expect(find.text('Unloading'), findsOneWidget);
+        expect(find.text('Gait Phase Breakdown'), findsOneWidget);
+        expect(
+          find.text('Aggregated across 2 detected cycles'),
+          findsOneWidget,
+        );
+        expect(find.text('Loading'), findsOneWidget);
+        expect(find.text('Mid-stance'), findsOneWidget);
+        expect(find.text('Unloading'), findsOneWidget);
 
-      // Verify mid-stance is presented honestly as not independently detected
-      // rather than showing an artificial "0 ms (0.0%)"
-      expect(find.text('Not detected'), findsOneWidget);
-      expect(
-        find.text('Not independently detected by single-peak model'),
-        findsOneWidget,
-      );
+        // Verify mid-stance is presented honestly as not independently detected
+        // rather than showing an artificial "0 ms (0.0%)"
+        expect(find.text('Not detected'), findsOneWidget);
+        expect(
+          find.text('Not independently detected by single-peak model'),
+          findsOneWidget,
+        );
 
-      // Duration & percentage check: avg loading = (300 + 350)/2 = 325 ms
-      expect(find.textContaining('325 ms'), findsOneWidget);
+        // Duration & percentage check: avg loading = (300 + 350)/2 = 325 ms
+        expect(find.textContaining('325 ms'), findsOneWidget);
 
-      // Cadence and variability stats
-      expect(find.text('105 spm'), findsOneWidget);
-      expect(find.text('±4.5%'), findsOneWidget);
-      expect(find.text('±5.2%'), findsOneWidget);
+        // Cadence and variability stats
+        expect(find.text('105 spm'), findsOneWidget);
+        expect(find.text('±4.5%'), findsOneWidget);
+        expect(find.text('±5.2%'), findsOneWidget);
 
-      // Disclaimer
-      expect(
-        find.text(
-          'Simulator-derived phase estimates based on rearfoot contact thresholds; not clinical gait measurements.',
-        ),
-        findsOneWidget,
-      );
-    });
+        // Disclaimer
+        expect(
+          find.text(
+            'Simulator-derived phase estimates based on rearfoot contact thresholds; not clinical gait measurements.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('renders clean empty state when zero cycles exist', (
       tester,
@@ -354,8 +350,8 @@ void main() {
     ) async {
       final currentSession = simulatedSession(frameCount: 85);
       final priorSessions = <WalkingSession>[
-        simulatedSession(frameCount: 85).withId(2),
-        simulatedSession(frameCount: 85).withId(3),
+        simulatedSession(frameCount: 85, daysAgo: 2).withId(2),
+        simulatedSession(frameCount: 85, daysAgo: 3).withId(3),
       ];
 
       await tester.pumpWidget(
@@ -371,10 +367,7 @@ void main() {
       );
 
       expect(find.text('Establishing Personal Baseline'), findsOneWidget);
-      expect(
-        find.text('2 of 5 valid sessions recorded'),
-        findsOneWidget,
-      );
+      expect(find.text('2 of 5 valid sessions recorded'), findsOneWidget);
       expect(
         find.textContaining(
           'Personal reference profile is not yet established. Complete 3 more valid walking sessions',
@@ -383,44 +376,45 @@ void main() {
       );
     });
 
-    testWidgets('displays baseline deviation metrics once established (>= 5 sessions)', (
-      tester,
-    ) async {
-      final currentSession = simulatedSession(frameCount: 85);
-      final priorSessions = List<WalkingSession>.generate(
-        6,
-        (i) => simulatedSession(frameCount: 85).withId(i + 2),
-      );
+    testWidgets(
+      'displays baseline deviation metrics once established (>= 5 sessions)',
+      (tester) async {
+        final currentSession = simulatedSession(frameCount: 85);
+        final priorSessions = List<WalkingSession>.generate(
+          6,
+          (i) => simulatedSession(frameCount: 85, daysAgo: i + 1).withId(i + 2),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: BaselineSummaryCard(
-                session: currentSession,
-                history: priorSessions,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: BaselineSummaryCard(
+                  session: currentSession,
+                  history: priorSessions,
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Personal Baseline Reference'), findsOneWidget);
-      expect(
-        find.textContaining('Calculated from 6 prior valid sessions'),
-        findsOneWidget,
-      );
-      expect(find.text('Session Mean Load'), findsOneWidget);
-      expect(find.text('Baseline Mean'), findsOneWidget);
-      expect(find.textContaining('Consistent with baseline'), findsOneWidget);
-      expect(
-        find.textContaining(
-          'Within-person reference from simulated sessions. Demonstrates longitudinal tracking; not a clinical norm or diagnostic evaluation.',
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(find.text('Personal Baseline Reference'), findsOneWidget);
+        expect(
+          find.textContaining('Calculated from 6 prior valid sessions'),
+          findsOneWidget,
+        );
+        expect(find.text('Session Mean Load'), findsOneWidget);
+        expect(find.text('Baseline Mean'), findsOneWidget);
+        expect(find.textContaining('Consistent with baseline'), findsOneWidget);
+        expect(
+          find.textContaining(
+            'Within-person reference from simulated sessions. Demonstrates longitudinal tracking; not a clinical norm or diagnostic evaluation.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -444,102 +438,98 @@ void main() {
       await controller.refreshHistory();
     });
 
-    testWidgets('renders all 4 advanced analytics features and handles display toggle', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: SessionSummaryScreen(
-            controller: controller,
-            session: session,
-            backend: _NoopGateway(),
+    testWidgets(
+      'renders all 4 advanced analytics features and handles display toggle',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionSummaryScreen(
+              controller: controller,
+              session: session,
+              backend: _NoopGateway(),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Feature 2: Centre-of-Load Visualization
-      expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
-      expect(find.text('Peak Pressure Map'), findsOneWidget);
+        // Feature 2: Centre-of-Load Visualization
+        expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
+        expect(find.text('Peak Pressure Map'), findsOneWidget);
 
-      // Scroll slightly and toggle to Trajectory view
-      await tester.drag(find.byType(ListView), const Offset(0, -120));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Trajectory'));
-      await tester.pumpAndSettle();
+        // Scroll slightly and toggle to Trajectory view
+        await tester.drag(find.byType(ListView), const Offset(0, -120));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Trajectory'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Estimated Centre of Load (CoL)'), findsOneWidget);
-      expect(find.text('Heel contact (Start)'), findsOneWidget);
-      expect(find.text('Toe-off (End)'), findsOneWidget);
-      expect(
-        find.textContaining(
-          'Estimated from eight normalized zone indices. Demonstrates simulated stance progression; not a clinically validated laboratory Centre of Pressure.',
-        ),
-        findsOneWidget,
-      );
-
-      // Scroll down to Feature 1: Eight-Zone Loading Distribution
-      await tester.scrollUntilVisible(
-        find.text('Eight-zone loading distribution'),
-        200,
-      );
-      expect(find.text('Eight-zone loading distribution'), findsOneWidget);
-
-      // Scroll down to Feature 3: Gait Phase Breakdown Card
-      await tester.scrollUntilVisible(
-        find.text('Gait Phase Breakdown'),
-        200,
-      );
-      expect(find.text('Gait Phase Breakdown'), findsOneWidget);
-
-      // Scroll down to Feature 4: Baseline Summary Card
-      await tester.scrollUntilVisible(
-        find.byType(BaselineSummaryCard),
-        200,
-      );
-      expect(find.byType(BaselineSummaryCard), findsOneWidget);
-
-      // Scroll down to Consolidated Data Notice
-      await tester.scrollUntilVisible(
-        find.text('Data Notice & Engineering Scope'),
-        200,
-      );
-      expect(find.text('Data Notice & Engineering Scope'), findsOneWidget);
-    });
-
-    testWidgets('renders responsively on compact 360 x 640 dp viewport without overflow', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: SessionSummaryScreen(
-            controller: controller,
-            session: session,
-            backend: _NoopGateway(),
+        expect(find.text('Estimated Centre of Load (CoL)'), findsOneWidget);
+        expect(find.text('Heel contact (Start)'), findsOneWidget);
+        expect(find.text('Toe-off (End)'), findsOneWidget);
+        expect(
+          find.textContaining(
+            'Estimated from the eight sensor zones. Demonstrates simulated stance progression; not a clinically validated laboratory Centre of Pressure.',
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+          findsOneWidget,
+        );
 
-      // Scroll down through entire list to verify zero layout overflow on compact screen
-      final listFinder = find.byType(ListView);
-      expect(listFinder, findsOneWidget);
+        // Scroll down to Feature 1: Eight-Zone Loading Distribution
+        await tester.scrollUntilVisible(
+          find.text('Eight-zone loading distribution'),
+          200,
+        );
+        expect(find.text('Eight-zone loading distribution'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.text('Data Notice & Engineering Scope'),
-        200,
-      );
-      expect(find.text('Data Notice & Engineering Scope'), findsOneWidget);
-    });
+        // Scroll down to Feature 3: Gait Phase Breakdown Card
+        await tester.scrollUntilVisible(find.text('Gait Phase Breakdown'), 200);
+        expect(find.text('Gait Phase Breakdown'), findsOneWidget);
+
+        // Scroll down to Feature 4: Baseline Summary Card
+        await tester.scrollUntilVisible(find.byType(BaselineSummaryCard), 200);
+        expect(find.byType(BaselineSummaryCard), findsOneWidget);
+
+        // Scroll down to Consolidated Data Notice
+        await tester.scrollUntilVisible(
+          find.text('Data Notice & Engineering Scope'),
+          200,
+        );
+        expect(find.text('Data Notice & Engineering Scope'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'renders responsively on compact 360 x 640 dp viewport without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionSummaryScreen(
+              controller: controller,
+              session: session,
+              backend: _NoopGateway(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Scroll down through entire list to verify zero layout overflow on compact screen
+        final listFinder = find.byType(ListView);
+        expect(listFinder, findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Data Notice & Engineering Scope'),
+          200,
+        );
+        expect(find.text('Data Notice & Engineering Scope'), findsOneWidget);
+      },
+    );
 
     testWidgets('renders correctly in dark theme', (tester) async {
       await tester.pumpWidget(
@@ -563,86 +553,91 @@ void main() {
       );
       expect(find.text('Eight-zone loading distribution'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.text('Gait Phase Breakdown'),
-        200,
-      );
+      await tester.scrollUntilVisible(find.text('Gait Phase Breakdown'), 200);
       expect(find.text('Gait Phase Breakdown'), findsOneWidget);
     });
 
-    testWidgets('handles completely empty session gracefully without crashing', (
-      tester,
-    ) async {
-      final emptySession = WalkingSession(
-        id: 999,
-        startedAt: DateTime.now(),
-        endedAt: DateTime.now(),
-        activeDuration: Duration.zero,
-        isSimulated: true,
-        frames: const <SensorFrame>[],
-        metrics: const SessionMetrics(
-          sampleCount: 0,
-          estimatedSteps: 0,
-          cadenceStepsPerMinute: null,
-          averageByZone: <SensorZone, double>{},
-          minimumByZone: <SensorZone, double>{},
-          maximumByZone: <SensorZone, double>{},
-          regionalLoadIndices: <String, double>{},
-          qualityFlags: <String>[],
-          gaitAnalysis: GaitAnalysis.empty,
-        ),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: SessionSummaryScreen(
-            controller: controller,
-            session: emptySession,
-            backend: _NoopGateway(),
+    testWidgets(
+      'handles completely empty session gracefully without crashing',
+      (tester) async {
+        final emptySession = WalkingSession(
+          id: 999,
+          startedAt: DateTime.now(),
+          endedAt: DateTime.now(),
+          activeDuration: Duration.zero,
+          isSimulated: true,
+          frames: const <SensorFrame>[],
+          metrics: const SessionMetrics(
+            sampleCount: 0,
+            estimatedSteps: 0,
+            cadenceStepsPerMinute: null,
+            averageByZone: <SensorZone, double>{},
+            minimumByZone: <SensorZone, double>{},
+            maximumByZone: <SensorZone, double>{},
+            regionalLoadIndices: <String, double>{},
+            qualityFlags: <String>[],
+            gaitAnalysis: GaitAnalysis.empty,
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      expect(find.text('Session summary'), findsOneWidget);
-
-      final listFinder = find.byType(ListView);
-      for (var i = 0; i < 4; i++) {
-        await tester.drag(listFinder, const Offset(0, -350));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionSummaryScreen(
+              controller: controller,
+              session: emptySession,
+              backend: _NoopGateway(),
+            ),
+          ),
+        );
         await tester.pumpAndSettle();
-      }
 
-      expect(find.text('No complete gait cycles detected'), findsOneWidget);
-      expect(find.textContaining('of 5 valid sessions recorded'), findsOneWidget);
-    });
+        expect(find.text('Session summary'), findsOneWidget);
 
-    testWidgets('shows feedback when compare requested but no other sessions exist', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: SessionSummaryScreen(
-            controller: controller,
-            session: session,
-            backend: _NoopGateway(),
+        final listFinder = find.byType(ListView);
+        for (var i = 0; i < 4; i++) {
+          await tester.drag(listFinder, const Offset(0, -350));
+          await tester.pumpAndSettle();
+        }
+
+        expect(find.text('No complete gait cycles detected'), findsOneWidget);
+        expect(
+          find.textContaining('of 5 valid sessions recorded'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'shows feedback when compare requested but no other sessions exist',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionSummaryScreen(
+              controller: controller,
+              session: session,
+              backend: _NoopGateway(),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final compareBtn = find.widgetWithText(OutlinedButton, 'Compare session');
-      expect(compareBtn, findsOneWidget);
+        final compareBtn = find.widgetWithText(
+          OutlinedButton,
+          'Compare session',
+        );
+        expect(compareBtn, findsOneWidget);
 
-      await tester.tap(compareBtn);
-      await tester.pumpAndSettle();
+        await tester.tap(compareBtn);
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text('No other recorded sessions available to compare.'),
-        findsOneWidget,
-      );
-    });
+        expect(
+          find.text('No other recorded sessions available to compare.'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'opens session picker and navigates to SessionComparisonScreen when another session exists',

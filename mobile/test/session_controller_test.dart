@@ -85,46 +85,43 @@ void main() {
     },
   );
 
-  test(
-    'AnalyticsService calculate and calculateAsync yield identical results for >= 50 frames',
-    () async {
-      const analytics = AnalyticsService();
-      final frames = List<SensorFrame>.generate(60, (i) => _frame(i));
-      const duration = Duration(seconds: 10);
+  test('AnalyticsService calculate and calculateAsync yield identical results for >= 50 frames', () async {
+    const analytics = AnalyticsService();
+    final frames = List<SensorFrame>.generate(60, (i) => _frame(i));
+    const duration = Duration(seconds: 10);
 
-      final syncMetrics = analytics.calculate(
-        frames: frames,
-        activeDuration: duration,
-      );
-      final asyncMetrics = await analytics.calculateAsync(
-        frames: frames,
-        activeDuration: duration,
-      );
+    final syncMetrics = analytics.calculate(
+      frames: frames,
+      activeDuration: duration,
+    );
+    final asyncMetrics = await analytics.calculateAsync(
+      frames: frames,
+      activeDuration: duration,
+    );
 
-      expect(asyncMetrics.sampleCount, equals(syncMetrics.sampleCount));
-      expect(asyncMetrics.estimatedSteps, equals(syncMetrics.estimatedSteps));
-      expect(
-        asyncMetrics.cadenceStepsPerMinute,
-        equals(syncMetrics.cadenceStepsPerMinute),
-      );
-      expect(asyncMetrics.qualityFlags, equals(syncMetrics.qualityFlags));
-      expect(
-        asyncMetrics.regionalLoadIndices,
-        equals(syncMetrics.regionalLoadIndices),
-      );
-      expect(asyncMetrics.averageByZone, equals(syncMetrics.averageByZone));
-      expect(asyncMetrics.minimumByZone, equals(syncMetrics.minimumByZone));
-      expect(asyncMetrics.maximumByZone, equals(syncMetrics.maximumByZone));
-      expect(
-        asyncMetrics.gaitAnalysis.estimatedCadenceSpm,
-        equals(syncMetrics.gaitAnalysis.estimatedCadenceSpm),
-      );
-      expect(
-        asyncMetrics.gaitAnalysis.qualityIssues,
-        equals(syncMetrics.gaitAnalysis.qualityIssues),
-      );
-    },
-  );
+    expect(asyncMetrics.sampleCount, equals(syncMetrics.sampleCount));
+    expect(asyncMetrics.estimatedSteps, equals(syncMetrics.estimatedSteps));
+    expect(
+      asyncMetrics.cadenceStepsPerMinute,
+      equals(syncMetrics.cadenceStepsPerMinute),
+    );
+    expect(asyncMetrics.qualityFlags, equals(syncMetrics.qualityFlags));
+    expect(
+      asyncMetrics.regionalLoadIndices,
+      equals(syncMetrics.regionalLoadIndices),
+    );
+    expect(asyncMetrics.averageByZone, equals(syncMetrics.averageByZone));
+    expect(asyncMetrics.minimumByZone, equals(syncMetrics.minimumByZone));
+    expect(asyncMetrics.maximumByZone, equals(syncMetrics.maximumByZone));
+    expect(
+      asyncMetrics.gaitAnalysis.estimatedCadenceSpm,
+      equals(syncMetrics.gaitAnalysis.estimatedCadenceSpm),
+    );
+    expect(
+      asyncMetrics.gaitAnalysis.qualityIssues,
+      equals(syncMetrics.gaitAnalysis.qualityIssues),
+    );
+  });
 }
 
 SensorFrame _frame(int sequence) => SensorFrame(

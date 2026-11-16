@@ -1,48 +1,42 @@
-/// Single place that defines how SmartSol shows pressure to the user.
+/// Presentation of the simulated demo pressure.
 ///
-/// Internally the app still stores a 0–100 "load index" per sensor zone (this
-/// keeps the database, backend contract and analytics unchanged). Everything
-/// the user sees is converted to **kilopascals (kPa)** with [indexToKpa].
+/// Stored values stay as normalized 0-100 load indices (SQLite, backend wire
+/// format, ML validators). For display, the demo convention is
+/// `100 index points = 400 kPa` (`kPa = index * 4`). This is a declared
+/// SIMULATION convention, NOT a physical calibration: real sensor readings
+/// need per-zone calibration before any kPa value may be shown as measured.
 ///
-/// Calibration used until real hardware calibration exists:
-///   100 index points  =  [fullScaleKpa] kPa.
-///
-/// Reference values (healthy adults walking, in-shoe sensors):
-///   * overall peak plantar pressure  ~ 300–450 kPa
-///   * heel peak                      ~ 230–300 kPa
-///   * big toe (hallux) peak          ~ 270–450 kPa
-///   * metatarsal heads (MTH2–3)      ~ 250–400 kPa
-///   * lateral midfoot                ~ 60–130 kPa
-/// so 400 kPa for full scale keeps realistic walking inside the colour range.
-///
-/// When real hardware is calibrated, replace [fullScaleKpa] (or make this a
-/// per-sensor table) — no other file needs to change.
+/// Convert exactly once, at the display boundary. Never feed a kPa value back
+/// into code that expects an index (use [kpaToIndex] for that).
 library;
 
-/// Pressure (kPa) that corresponds to a load index of 100.
+/// Demo full-scale value: an index of 100 is displayed as 400 kPa.
 const double fullScaleKpa = 400.0;
 
-/// kPa per one load-index point.
+/// kPa per index point of the demo convention.
 const double kpaPerIndex = fullScaleKpa / 100.0;
 
-/// Converts an internal 0–100 load index to kPa.
+/// Short provenance tag to attach to exported/derived demo values.
+const String demoPressureScaleId = 'demo-scale-v1';
+
 double indexToKpa(double index) => index * kpaPerIndex;
 
-/// Converts kPa back to the internal 0–100 load index.
 double kpaToIndex(double kpa) => kpa / kpaPerIndex;
 
-/// Whole-number kPa text, e.g. `"284 kPa"`.
+/// "284 kPa" from an internal index.
 String formatPressure(double index) => '${indexToKpa(index).round()} kPa';
 
-/// Whole-number kPa without the unit, for tight spaces (map labels, axes).
+/// "284" (no unit) from an internal index, for tight layouts that show the
+/// unit elsewhere.
 String formatPressureValue(double index) => '${indexToKpa(index).round()}';
 
-/// Plain-language band for a pressure, used in summaries.
+/// Plain-language position on the demo scale. Descriptive only: this is not a
+/// health classification and must not be presented as one.
 String pressureBand(double index) {
   final kpa = indexToKpa(index);
   if (kpa < 40) return 'Very light';
   if (kpa < 120) return 'Light';
   if (kpa < 250) return 'Moderate';
-  if (kpa < 350) return 'High';
-  return 'Very high';
+  if (kpa < 350) return 'Firm';
+  return 'Very firm';
 }

@@ -33,14 +33,12 @@ class _NoopGateway implements BackendGateway {
   @override
   Future<BackendAnalysisResponse> analyzeSession(
     BackendSessionAnalysisRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 
   @override
   Future<BackendGeminiExplanation> explainSessionWithGemini(
     BackendGeminiExplanationRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 }
 
 List<SensorFrame> _buildVariableFrames() {
@@ -85,7 +83,9 @@ void main() {
     });
 
     test('handles empty and single-frame sessions safely', () {
-      final emptyController = SessionReplayController(frames: const <SensorFrame>[]);
+      final emptyController = SessionReplayController(
+        frames: const <SensorFrame>[],
+      );
       expect(emptyController.totalFrames, 0);
       expect(emptyController.hasFrames, isFalse);
       expect(emptyController.currentFrame, isNull);
@@ -267,47 +267,48 @@ void main() {
       testSession = simulatedSession(frameCount: 35);
     });
 
-    testWidgets('renders foot visualization, 8 zones, time scrubber, and controls', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: SessionReplayScreen(session: testSession),
-        ),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      'renders foot visualization, 8 zones, time scrubber, and controls',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionReplayScreen(session: testSession),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Header info & Demo banner
-      expect(find.text('Session Replay'), findsOneWidget);
-      expect(find.text('DEMO / SIMULATED DATA'), findsOneWidget);
+        // Header info & Demo banner
+        expect(find.text('Session Replay'), findsOneWidget);
+        expect(find.text('Demo — simulated pressure'), findsOneWidget);
 
-      // Foot Pressure Map is present
-      expect(find.byType(FootPressureMap), findsOneWidget);
+        // Foot Pressure Map is present
+        expect(find.byType(FootPressureMap), findsOneWidget);
 
-      // 8-zone instant load grid items
-      for (final zone in SensorZone.values) {
-        expect(find.text(zone.shortLabel), findsOneWidget);
-      }
+        // 8-zone instant load grid items
+        for (final zone in SensorZone.values) {
+          expect(find.text(zone.shortLabel), findsOneWidget);
+        }
 
-      // Timeline Slider & play button
-      expect(find.byType(Slider), findsOneWidget);
-      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
-      expect(find.byIcon(Icons.replay), findsOneWidget);
-      expect(find.byIcon(Icons.skip_next), findsOneWidget);
-      expect(find.byIcon(Icons.skip_previous), findsOneWidget);
+        // Timeline Slider & play button
+        expect(find.byType(Slider), findsOneWidget);
+        expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+        expect(find.byIcon(Icons.replay), findsOneWidget);
+        expect(find.byIcon(Icons.skip_next), findsOneWidget);
+        expect(find.byIcon(Icons.skip_previous), findsOneWidget);
 
-      // Speed dropdown/segmented button
-      expect(find.text('1x'), findsWidgets);
+        // Speed dropdown/segmented button
+        expect(find.text('1x'), findsWidgets);
 
-      // Disclaimer
-      expect(
-        find.text(
-          'Replay of simulated demo data in approximate kPa (full scale = 400 kPa). Not calibrated physical pressure or clinical assessment.',
-        ),
-        findsOneWidget,
-      );
-    });
+        // Disclaimer
+        expect(
+          find.text(
+            'Replay of simulated demo data. Pressures in kPa are approximate (full scale 400 kPa) and not a calibrated or clinical measurement.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('play/pause button toggles state and icon', (tester) async {
       await tester.pumpWidget(
@@ -334,40 +335,41 @@ void main() {
       expect(find.byIcon(Icons.play_arrow), findsOneWidget);
     });
 
-    testWidgets('step forward and step backward advance and rewind single frames', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: SessionReplayScreen(session: testSession),
-        ),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      'step forward and step backward advance and rewind single frames',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionReplayScreen(session: testSession),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.byIcon(Icons.skip_next), 100);
-      expect(find.textContaining('Frame 1 of 35'), findsOneWidget);
+        await tester.scrollUntilVisible(find.byIcon(Icons.skip_next), 100);
+        expect(find.textContaining('Frame 1 of 35'), findsOneWidget);
 
-      // Tap next frame
-      await tester.tap(find.byIcon(Icons.skip_next));
-      await tester.pump();
-      expect(find.textContaining('Frame 2 of 35'), findsOneWidget);
+        // Tap next frame
+        await tester.tap(find.byIcon(Icons.skip_next));
+        await tester.pump();
+        expect(find.textContaining('Frame 2 of 35'), findsOneWidget);
 
-      // Tap next frame again
-      await tester.tap(find.byIcon(Icons.skip_next));
-      await tester.pump();
-      expect(find.textContaining('Frame 3 of 35'), findsOneWidget);
+        // Tap next frame again
+        await tester.tap(find.byIcon(Icons.skip_next));
+        await tester.pump();
+        expect(find.textContaining('Frame 3 of 35'), findsOneWidget);
 
-      // Tap previous frame
-      await tester.tap(find.byIcon(Icons.skip_previous));
-      await tester.pump();
-      expect(find.textContaining('Frame 2 of 35'), findsOneWidget);
+        // Tap previous frame
+        await tester.tap(find.byIcon(Icons.skip_previous));
+        await tester.pump();
+        expect(find.textContaining('Frame 2 of 35'), findsOneWidget);
 
-      // Tap reset
-      await tester.tap(find.byIcon(Icons.replay));
-      await tester.pump();
-      expect(find.textContaining('Frame 1 of 35'), findsOneWidget);
-    });
+        // Tap reset
+        await tester.tap(find.byIcon(Icons.replay));
+        await tester.pump();
+        expect(find.textContaining('Frame 1 of 35'), findsOneWidget);
+      },
+    );
 
     testWidgets('timeline slider scrubbing updates frame position', (
       tester,
@@ -430,29 +432,30 @@ void main() {
       );
     });
 
-    testWidgets('renders cleanly on compact 360 x 640 dp viewport without overflow', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
+    testWidgets(
+      'renders cleanly on compact 360 x 640 dp viewport without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: SessionReplayScreen(session: testSession),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionReplayScreen(session: testSession),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Verify no RenderFlex overflow
-      expect(find.text('Session Replay'), findsOneWidget);
-      expect(find.byType(FootPressureMap), findsOneWidget);
-      expect(find.byType(Slider), findsOneWidget);
-    });
+        // Verify no RenderFlex overflow
+        expect(find.text('Session Replay'), findsOneWidget);
+        expect(find.byType(FootPressureMap), findsOneWidget);
+        expect(find.byType(Slider), findsOneWidget);
+      },
+    );
 
     testWidgets('renders correctly in dark theme', (tester) async {
       await tester.pumpWidget(
@@ -472,44 +475,45 @@ void main() {
   // 3. Navigation from SessionSummaryScreen Integration
   // ───────────────────────────────────────────────────────────────────────────
   group('SessionSummaryScreen to Replay Navigation', () {
-    testWidgets('tapping Replay session recording navigates to SessionReplayScreen', (
-      tester,
-    ) async {
-      final storage = InMemorySessionStorage();
-      final repository = SessionRepository(storage);
-      final controller = SessionController(
-        repository: repository,
-        sensorSource: SimulatedSensorDataSource(),
-      );
-      await controller.initialize();
-      final session = simulatedSession(frameCount: 30);
-      await repository.save(session);
-      await controller.refreshHistory();
+    testWidgets(
+      'tapping Replay session recording navigates to SessionReplayScreen',
+      (tester) async {
+        final storage = InMemorySessionStorage();
+        final repository = SessionRepository(storage);
+        final controller = SessionController(
+          repository: repository,
+          sensorSource: SimulatedSensorDataSource(),
+        );
+        await controller.initialize();
+        final session = simulatedSession(frameCount: 30);
+        await repository.save(session);
+        await controller.refreshHistory();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: SessionSummaryScreen(
-            controller: controller,
-            session: session,
-            backend: _NoopGateway(),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: SessionSummaryScreen(
+              controller: controller,
+              session: session,
+              backend: _NoopGateway(),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Look for the "Replay session recording" button
-      final replayButton = find.text('Replay session recording');
-      expect(replayButton, findsOneWidget);
+        // Look for the "Replay session recording" button
+        final replayButton = find.text('Replay session recording');
+        expect(replayButton, findsOneWidget);
 
-      await tester.tap(replayButton);
-      await tester.pumpAndSettle();
+        await tester.tap(replayButton);
+        await tester.pumpAndSettle();
 
-      // Replay screen should now be visible
-      expect(find.byType(SessionReplayScreen), findsOneWidget);
-      expect(find.text('Session Replay'), findsOneWidget);
+        // Replay screen should now be visible
+        expect(find.byType(SessionReplayScreen), findsOneWidget);
+        expect(find.text('Session Replay'), findsOneWidget);
 
-      controller.dispose();
-    });
+        controller.dispose();
+      },
+    );
   });
 }

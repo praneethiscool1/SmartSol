@@ -18,7 +18,7 @@ String reportStatusLabel(String status) => switch (status) {
 
 String reportObservationTitle(String kind) => switch (kind) {
   'measured_observation' => 'What we observed',
-  'statistical_deviation' => 'Comparison with your previous sessions',
-  'data_limitation' => 'Data quality and limitations',
+  'statistical_deviation' => 'Compared with your earlier sessions',
+  'data_limitation' => 'Things to know',
   _ => 'Report detail',
 };

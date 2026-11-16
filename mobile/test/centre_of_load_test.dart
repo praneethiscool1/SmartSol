@@ -13,12 +13,11 @@ void main() {
     List<double> loads, {
     int sequence = 0,
     int offsetMs = 0,
-  }) =>
-      SensorFrame(
-        timestamp: startTime.add(Duration(milliseconds: offsetMs)),
-        sequence: sequence,
-        loads: loads,
-      );
+  }) => SensorFrame(
+    timestamp: startTime.add(Duration(milliseconds: offsetMs)),
+    sequence: sequence,
+    loads: loads,
+  );
 
   // ─── Convenience: zero on all 8 zones ──────────────────────────────
   List<double> zeros() => List<double>.filled(8, 0.0);
@@ -52,10 +51,9 @@ void main() {
     });
 
     test('pure heel contact (both zones) produces y ≈ 0.82', () {
-      final frame = makeFrame(zones({
-        SensorZone.heelMedial: 50.0,
-        SensorZone.heelLateral: 50.0,
-      }));
+      final frame = makeFrame(
+        zones({SensorZone.heelMedial: 50.0, SensorZone.heelLateral: 50.0}),
+      );
       final point = service.computeForFrame(frame);
 
       expect(point, isNotNull);
@@ -65,10 +63,9 @@ void main() {
     });
 
     test('pure toe contact (bigToe + toes2_4) produces y ≈ 0.14', () {
-      final frame = makeFrame(zones({
-        SensorZone.bigToe: 50.0,
-        SensorZone.toes2_4: 50.0,
-      }));
+      final frame = makeFrame(
+        zones({SensorZone.bigToe: 50.0, SensorZone.toes2_4: 50.0}),
+      );
       final point = service.computeForFrame(frame);
 
       expect(point, isNotNull);
@@ -81,12 +78,14 @@ void main() {
     test('balanced rearfoot/forefoot produces y ≈ midfoot', () {
       // Equal load on heel zones (y=0.82) and toe zones (y≈0.14)
       // Expected y ≈ (0.82 + 0.82 + 0.13 + 0.15) / 4 = 0.48
-      final frame = makeFrame(zones({
-        SensorZone.heelMedial: 25.0,
-        SensorZone.heelLateral: 25.0,
-        SensorZone.bigToe: 25.0,
-        SensorZone.toes2_4: 25.0,
-      }));
+      final frame = makeFrame(
+        zones({
+          SensorZone.heelMedial: 25.0,
+          SensorZone.heelLateral: 25.0,
+          SensorZone.bigToe: 25.0,
+          SensorZone.toes2_4: 25.0,
+        }),
+      );
       final point = service.computeForFrame(frame);
 
       expect(point, isNotNull);
@@ -109,10 +108,9 @@ void main() {
       expect(pointL!.x, closeTo(0.43, 0.001));
 
       // Asymmetric: 75% medial, 25% lateral
-      final asym = makeFrame(zones({
-        SensorZone.heelMedial: 75.0,
-        SensorZone.heelLateral: 25.0,
-      }));
+      final asym = makeFrame(
+        zones({SensorZone.heelMedial: 75.0, SensorZone.heelLateral: 25.0}),
+      );
       final pointA = service.computeForFrame(asym);
       expect(pointA, isNotNull);
       // x = (75*0.57 + 25*0.43) / 100 = (42.75 + 10.75) / 100 = 0.535
@@ -123,10 +121,9 @@ void main() {
 
     test('laterally weighted forefoot shifts x correctly', () {
       // mth5 (x=0.31) vs mth1 (x=0.57)
-      final frame = makeFrame(zones({
-        SensorZone.mth5: 80.0,
-        SensorZone.mth1: 20.0,
-      }));
+      final frame = makeFrame(
+        zones({SensorZone.mth5: 80.0, SensorZone.mth1: 20.0}),
+      );
       final point = service.computeForFrame(frame);
 
       expect(point, isNotNull);
@@ -135,20 +132,18 @@ void main() {
     });
 
     test('total load below 5.0 returns null (swing phase)', () {
-      final frame = makeFrame(zones({
-        SensorZone.heelMedial: 2.0,
-        SensorZone.heelLateral: 2.0,
-      }));
+      final frame = makeFrame(
+        zones({SensorZone.heelMedial: 2.0, SensorZone.heelLateral: 2.0}),
+      );
       final point = service.computeForFrame(frame);
 
       expect(point, isNull);
     });
 
     test('total load exactly at threshold (5.0) returns a point', () {
-      final frame = makeFrame(zones({
-        SensorZone.heelMedial: 3.0,
-        SensorZone.heelLateral: 2.0,
-      }));
+      final frame = makeFrame(
+        zones({SensorZone.heelMedial: 3.0, SensorZone.heelLateral: 2.0}),
+      );
       final point = service.computeForFrame(frame);
 
       expect(point, isNotNull);
@@ -191,8 +186,10 @@ void main() {
 
       expect(point, isNotNull);
       // Expected x = mean of all zone x-coords
-      final expectedX = (0.57 + 0.43 + 0.36 + 0.57 + 0.47 + 0.31 + 0.64 + 0.39) / 8;
-      final expectedY = (0.82 + 0.82 + 0.58 + 0.40 + 0.32 + 0.39 + 0.13 + 0.15) / 8;
+      final expectedX =
+          (0.57 + 0.43 + 0.36 + 0.57 + 0.47 + 0.31 + 0.64 + 0.39) / 8;
+      final expectedY =
+          (0.82 + 0.82 + 0.58 + 0.40 + 0.32 + 0.39 + 0.13 + 0.15) / 8;
       expect(point!.x, closeTo(expectedX, 0.001));
       expect(point.y, closeTo(expectedY, 0.001));
       expect(point.totalLoad, 400.0);
@@ -294,16 +291,22 @@ void main() {
         frames: const <SensorFrame>[],
         cycles: const [
           DetectedGaitCycle(
-            startOffsetMs: 0, peakOffsetMs: 100,
-            endOffsetMs: 500, peakLoadIndex: 60.0,
+            startOffsetMs: 0,
+            peakOffsetMs: 100,
+            endOffsetMs: 500,
+            peakLoadIndex: 60.0,
           ),
           DetectedGaitCycle(
-            startOffsetMs: 600, peakOffsetMs: 700,
-            endOffsetMs: 1100, peakLoadIndex: 60.0,
+            startOffsetMs: 600,
+            peakOffsetMs: 700,
+            endOffsetMs: 1100,
+            peakLoadIndex: 60.0,
           ),
           DetectedGaitCycle(
-            startOffsetMs: 1200, peakOffsetMs: 1300,
-            endOffsetMs: 1700, peakLoadIndex: 60.0,
+            startOffsetMs: 1200,
+            peakOffsetMs: 1300,
+            endOffsetMs: 1700,
+            peakLoadIndex: 60.0,
           ),
         ],
       );
@@ -322,16 +325,22 @@ void main() {
 
       final cycles = <DetectedGaitCycle>[
         const DetectedGaitCycle(
-          startOffsetMs: 0, peakOffsetMs: 100,
-          endOffsetMs: 400, peakLoadIndex: 60.0,
+          startOffsetMs: 0,
+          peakOffsetMs: 100,
+          endOffsetMs: 400,
+          peakLoadIndex: 60.0,
         ),
         const DetectedGaitCycle(
-          startOffsetMs: 500, peakOffsetMs: 600,
-          endOffsetMs: 900, peakLoadIndex: 60.0,
+          startOffsetMs: 500,
+          peakOffsetMs: 600,
+          endOffsetMs: 900,
+          peakLoadIndex: 60.0,
         ),
         const DetectedGaitCycle(
-          startOffsetMs: 1000, peakOffsetMs: 1100,
-          endOffsetMs: 1400, peakLoadIndex: 60.0,
+          startOffsetMs: 1000,
+          peakOffsetMs: 1100,
+          endOffsetMs: 1400,
+          peakLoadIndex: 60.0,
         ),
       ];
 
@@ -349,9 +358,7 @@ void main() {
         final cycleStart = startTime.add(
           Duration(milliseconds: ct.startOffsetMs),
         );
-        final cycleEnd = startTime.add(
-          Duration(milliseconds: ct.endOffsetMs),
-        );
+        final cycleEnd = startTime.add(Duration(milliseconds: ct.endOffsetMs));
         for (final p in ct.points) {
           expect(
             p.timestamp.millisecondsSinceEpoch,
@@ -372,57 +379,68 @@ void main() {
         frames: [makeFrame(List<double>.filled(8, 50.0))],
         cycles: const [
           DetectedGaitCycle(
-            startOffsetMs: 0, peakOffsetMs: 100,
-            endOffsetMs: 500, peakLoadIndex: 60.0,
+            startOffsetMs: 0,
+            peakOffsetMs: 100,
+            endOffsetMs: 500,
+            peakLoadIndex: 60.0,
           ),
         ],
       );
       expect(result, isNull);
     });
 
-    test('produces averaged trajectory when >= 3 cycles with enough points', () {
-      // Build 150 frames at 20 ms intervals
-      final frames = List<SensorFrame>.generate(150, (i) {
-        return makeFrame(
-          List<double>.filled(8, 50.0),
-          sequence: i,
-          offsetMs: i * 20,
+    test(
+      'produces averaged trajectory when >= 3 cycles with enough points',
+      () {
+        // Build 150 frames at 20 ms intervals
+        final frames = List<SensorFrame>.generate(150, (i) {
+          return makeFrame(
+            List<double>.filled(8, 50.0),
+            sequence: i,
+            offsetMs: i * 20,
+          );
+        });
+
+        final cycles = <DetectedGaitCycle>[
+          const DetectedGaitCycle(
+            startOffsetMs: 0,
+            peakOffsetMs: 200,
+            endOffsetMs: 500,
+            peakLoadIndex: 60.0,
+          ),
+          const DetectedGaitCycle(
+            startOffsetMs: 600,
+            peakOffsetMs: 800,
+            endOffsetMs: 1100,
+            peakLoadIndex: 60.0,
+          ),
+          const DetectedGaitCycle(
+            startOffsetMs: 1200,
+            peakOffsetMs: 1400,
+            endOffsetMs: 1700,
+            peakLoadIndex: 60.0,
+          ),
+        ];
+
+        final averaged = service.computeAveragedCycleTrajectory(
+          frames: frames,
+          cycles: cycles,
         );
-      });
 
-      final cycles = <DetectedGaitCycle>[
-        const DetectedGaitCycle(
-          startOffsetMs: 0, peakOffsetMs: 200,
-          endOffsetMs: 500, peakLoadIndex: 60.0,
-        ),
-        const DetectedGaitCycle(
-          startOffsetMs: 600, peakOffsetMs: 800,
-          endOffsetMs: 1100, peakLoadIndex: 60.0,
-        ),
-        const DetectedGaitCycle(
-          startOffsetMs: 1200, peakOffsetMs: 1400,
-          endOffsetMs: 1700, peakLoadIndex: 60.0,
-        ),
-      ];
-
-      final averaged = service.computeAveragedCycleTrajectory(
-        frames: frames,
-        cycles: cycles,
-      );
-
-      expect(averaged, isNotNull);
-      expect(averaged!.length, 20); // default segmentCount
-      // All cycles have uniform load, so averaged point should be at
-      // the geometric centre of the 8 zones.
-      final expectedX =
-          (0.57 + 0.43 + 0.36 + 0.57 + 0.47 + 0.31 + 0.64 + 0.39) / 8;
-      final expectedY =
-          (0.82 + 0.82 + 0.58 + 0.40 + 0.32 + 0.39 + 0.13 + 0.15) / 8;
-      for (final p in averaged) {
-        expect(p.x, closeTo(expectedX, 0.001));
-        expect(p.y, closeTo(expectedY, 0.001));
-      }
-    });
+        expect(averaged, isNotNull);
+        expect(averaged!.length, 20); // default segmentCount
+        // All cycles have uniform load, so averaged point should be at
+        // the geometric centre of the 8 zones.
+        final expectedX =
+            (0.57 + 0.43 + 0.36 + 0.57 + 0.47 + 0.31 + 0.64 + 0.39) / 8;
+        final expectedY =
+            (0.82 + 0.82 + 0.58 + 0.40 + 0.32 + 0.39 + 0.13 + 0.15) / 8;
+        for (final p in averaged) {
+          expect(p.x, closeTo(expectedX, 0.001));
+          expect(p.y, closeTo(expectedY, 0.001));
+        }
+      },
+    );
   });
 
   group('CentreOfLoadService — zone coordinate accessors', () {
@@ -565,15 +583,21 @@ void main() {
     test('GaitAnalysis average durations are consistent with cycle data', () {
       // Verify the existing GaitAnalysis averages are consistent
       const cycle1 = DetectedGaitCycle(
-        startOffsetMs: 0, peakOffsetMs: 200, endOffsetMs: 700,
+        startOffsetMs: 0,
+        peakOffsetMs: 200,
+        endOffsetMs: 700,
         peakLoadIndex: 60.0,
       );
       const cycle2 = DetectedGaitCycle(
-        startOffsetMs: 800, peakOffsetMs: 1000, endOffsetMs: 1500,
+        startOffsetMs: 800,
+        peakOffsetMs: 1000,
+        endOffsetMs: 1500,
         peakLoadIndex: 55.0,
       );
       const cycle3 = DetectedGaitCycle(
-        startOffsetMs: 1600, peakOffsetMs: 1800, endOffsetMs: 2300,
+        startOffsetMs: 1600,
+        peakOffsetMs: 1800,
+        endOffsetMs: 2300,
         peakLoadIndex: 65.0,
       );
 
@@ -585,7 +609,9 @@ void main() {
       expect(cycle1.loadingPercent, closeTo(28.57, 0.01));
       expect(cycle1.unloadingPercent, closeTo(71.43, 0.01));
       expect(
-        cycle1.loadingPercent + cycle1.unloadingPercent + cycle1.midStancePercent,
+        cycle1.loadingPercent +
+            cycle1.unloadingPercent +
+            cycle1.midStancePercent,
         closeTo(100.0, 0.01),
       );
     });

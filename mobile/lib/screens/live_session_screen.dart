@@ -82,6 +82,28 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
                   ),
                   children: <Widget>[
                     const DemoBanner(compact: true),
+                    if (controller.errorMessage != null)
+                      Card(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(controller.errorMessage!),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        controller.phase == SessionPhase.paused
+                            ? 'Paused. Resume when ready; backgrounding the app pauses recording.'
+                            : controller.rejectedFrames > 0
+                            ? '${controller.rejectedFrames} invalid frames rejected. Review quality before comparing.'
+                            : values.any((v) => v >= 99.5)
+                            ? 'A channel is at the top of its range. This may be a fault scenario.'
+                            : controller.activeDuration.inSeconds < 20
+                            ? 'Collecting demo data — aim for 20–30 seconds.'
+                            : 'Enough duration for a demo. Save to inspect cycle quality.',
+                      ),
+                    ),
                     SizedBox(height: isCompact ? 10 : 16),
                     Row(
                       children: <Widget>[
@@ -97,7 +119,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
                           child: _InfoChip(
                             icon: Icons.sensors_outlined,
                             label: 'Stream status',
-                            value: controller.phase.name.toUpperCase(),
+                            value: '${controller.phase.name[0].toUpperCase()}${controller.phase.name.substring(1)}',
                           ),
                         ),
                       ],
@@ -144,8 +166,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: SensorZone.values.length,
-                      gridDelegate:
-                          SliverGridDelegateWithFixedCrossAxisCount(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,
                         mainAxisSpacing: 10,
                         crossAxisSpacing: 10,
@@ -163,7 +184,8 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
           ),
           bottomNavigationBar: Container(
             decoration: BoxDecoration(
-              color: Theme.of(context).cardTheme.color ??
+              color:
+                  Theme.of(context).cardTheme.color ??
                   Theme.of(context).colorScheme.surface,
               border: Border(
                 top: BorderSide(

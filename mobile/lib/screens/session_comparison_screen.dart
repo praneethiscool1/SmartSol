@@ -42,18 +42,27 @@ class SessionComparisonScreen extends StatelessWidget {
     // Personal baseline calculation for the primary modality
     const baselineService = PersonalBaselineService();
     final baseline = baselineService.build(
-      history,
+      PersonalBaselineService.contextsMatch(older, newer)
+          ? baselineService.priorSessionsFor(older, history)
+          : const <WalkingSession>[],
       isSimulated: newer.isSimulated,
     );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Session Comparison'),
-      ),
+      appBar: AppBar(title: const Text('Session Comparison')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: <Widget>[
+            if (!PersonalBaselineService.contextsMatch(older, newer))
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Different recording contexts or scenarios. Direct comparison is exploratory; a shared personal baseline is not applied.',
+                  ),
+                ),
+              ),
             // Session Identification Header Card
             _buildSessionIdHeader(context, older, newer),
             const SizedBox(height: 12),
@@ -92,7 +101,7 @@ class SessionComparisonScreen extends StatelessWidget {
 
             // Non-clinical disclaimer notice
             Text(
-              'Simulated demo data in approximate kPa (full scale = 400 kPa). Comparison indicates within-subject variation and does not represent calibrated clinical progression or medical diagnosis.',
+              'Simulated demo pressure in kPa (approximate, not calibrated). Comparison shows within-person variation and is not a clinical assessment or diagnosis.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 11,
@@ -161,8 +170,7 @@ class SessionComparisonScreen extends StatelessWidget {
   }
 
   Widget _buildSessionHeaderColumn(
-    BuildContext context,
-    {
+    BuildContext context, {
     required String title,
     required String tag,
     required String date,
@@ -252,7 +260,11 @@ class SessionComparisonScreen extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(Icons.warning_amber_rounded, size: 20, color: semantic.warningText),
+          Icon(
+            Icons.warning_amber_rounded,
+            size: 20,
+            color: semantic.warningText,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -294,7 +306,9 @@ class SessionComparisonScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: semantic.warningBackground.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: semantic.warningBorder.withValues(alpha: 0.7)),
+        border: Border.all(
+          color: semantic.warningBorder.withValues(alpha: 0.7),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,16 +327,20 @@ class SessionComparisonScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          ...flags.take(3).map((flag) => Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  '• $flag',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 10.5,
-                    color: semantic.warningText.withValues(alpha: 0.85),
+          ...flags
+              .take(3)
+              .map(
+                (flag) => Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    '• $flag',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 10.5,
+                      color: semantic.warningText.withValues(alpha: 0.85),
+                    ),
                   ),
                 ),
-              )),
+              ),
         ],
       ),
     );
@@ -368,7 +386,10 @@ class SessionComparisonScreen extends StatelessWidget {
               label: 'Active duration',
               olderText: formatDuration(older.activeDuration),
               newerText: formatDuration(newer.activeDuration),
-              diffText: _durationDiff(older.activeDuration, newer.activeDuration),
+              diffText: _durationDiff(
+                older.activeDuration,
+                newer.activeDuration,
+              ),
             ),
             const Divider(height: 16),
 
@@ -461,7 +482,7 @@ class SessionComparisonScreen extends StatelessWidget {
               context,
               icon: Icons.bar_chart_outlined,
               title: 'Eight-zone load comparison',
-              subtitle: 'Peak pressure in kPa per anatomical zone',
+              subtitle: 'Peak pressure (kPa) per anatomical zone',
             ),
             const SizedBox(height: 14),
 
@@ -501,10 +522,10 @@ class SessionComparisonScreen extends StatelessWidget {
 
             // Canonical Zone Rows
             ...zones.map((zone) {
-              final oldVal = older.metrics.averageByZone[zone] ?? 0.0;
-              final newVal = newer.metrics.averageByZone[zone] ?? 0.0;
-              final diff = newVal - oldVal;
-              final pctDiff = oldVal > 0 ? (diff / oldVal * 100) : null;
+              final oldVal = older.metrics.maximumByZone[zone] ?? 0.0;
+              final newVal = newer.metrics.maximumByZone[zone] ?? 0.0;
+              final diff = indexToKpa(newVal - oldVal);
+              final pctDiff = oldVal > 0 ? ((newVal - oldVal) / oldVal * 100) : null;
 
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -523,7 +544,7 @@ class SessionComparisonScreen extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '${diff >= 0 ? "+" : ""}${diff.toStringAsFixed(1)} (${pctDiff != null ? "${pctDiff >= 0 ? "+" : ""}${pctDiff.toStringAsFixed(1)}%" : "N/A"})',
+                          '${diff >= 0 ? "+" : ""}${diff.toStringAsFixed(0)} kPa (${pctDiff != null ? "${pctDiff >= 0 ? "+" : ""}${pctDiff.toStringAsFixed(1)}%" : "N/A"})',
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontFamily: 'monospace',
                             fontWeight: FontWeight.w700,
@@ -577,7 +598,9 @@ class SessionComparisonScreen extends StatelessWidget {
               Container(
                 height: 7,
                 decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  color: colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.5,
+                  ),
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -619,17 +642,17 @@ class SessionComparisonScreen extends StatelessWidget {
   double _regionPeakIndex(WalkingSession session, String region) {
     final zones = switch (region) {
       'Rearfoot' => const <SensorZone>[
-          SensorZone.heelMedial,
-          SensorZone.heelLateral,
-        ],
+        SensorZone.heelMedial,
+        SensorZone.heelLateral,
+      ],
       'Midfoot' => const <SensorZone>[SensorZone.midfootLateral],
       _ => const <SensorZone>[
-          SensorZone.mth1,
-          SensorZone.mth2_3,
-          SensorZone.mth5,
-          SensorZone.bigToe,
-          SensorZone.toes2_4,
-        ],
+        SensorZone.mth1,
+        SensorZone.mth2_3,
+        SensorZone.mth5,
+        SensorZone.bigToe,
+        SensorZone.toes2_4,
+      ],
     };
     return zones
         .map((z) => session.metrics.maximumByZone[z] ?? 0.0)
@@ -780,7 +803,8 @@ class SessionComparisonScreen extends StatelessWidget {
               newerText: newGait.averageStanceDurationMs != null
                   ? '${newGait.averageStanceDurationMs!.round()} ms'
                   : 'Unavailable',
-              diffText: (oldGait.averageStanceDurationMs != null &&
+              diffText:
+                  (oldGait.averageStanceDurationMs != null &&
                       newGait.averageStanceDurationMs != null)
                   ? _numDiff(
                       oldGait.averageStanceDurationMs!,
@@ -801,7 +825,8 @@ class SessionComparisonScreen extends StatelessWidget {
               newerText: newGait.averageLoadingDurationMs != null
                   ? '${newGait.averageLoadingDurationMs!.round()} ms'
                   : 'Unavailable',
-              diffText: (oldGait.averageLoadingDurationMs != null &&
+              diffText:
+                  (oldGait.averageLoadingDurationMs != null &&
                       newGait.averageLoadingDurationMs != null)
                   ? _numDiff(
                       oldGait.averageLoadingDurationMs!,
@@ -822,7 +847,8 @@ class SessionComparisonScreen extends StatelessWidget {
               newerText: newGait.averageUnloadingDurationMs != null
                   ? '${newGait.averageUnloadingDurationMs!.round()} ms'
                   : 'Unavailable',
-              diffText: (oldGait.averageUnloadingDurationMs != null &&
+              diffText:
+                  (oldGait.averageUnloadingDurationMs != null &&
                       newGait.averageUnloadingDurationMs != null)
                   ? _numDiff(
                       oldGait.averageUnloadingDurationMs!,
@@ -854,7 +880,8 @@ class SessionComparisonScreen extends StatelessWidget {
               newerText: newGait.stepIntervalVariabilityPercent != null
                   ? '${newGait.stepIntervalVariabilityPercent!.toStringAsFixed(1)}%'
                   : 'Unavailable',
-              diffText: (oldGait.stepIntervalVariabilityPercent != null &&
+              diffText:
+                  (oldGait.stepIntervalVariabilityPercent != null &&
                       newGait.stepIntervalVariabilityPercent != null)
                   ? _numDiff(
                       oldGait.stepIntervalVariabilityPercent!,
@@ -875,7 +902,8 @@ class SessionComparisonScreen extends StatelessWidget {
               newerText: newGait.peakLoadVariabilityPercent != null
                   ? '${newGait.peakLoadVariabilityPercent!.toStringAsFixed(1)}%'
                   : 'Unavailable',
-              diffText: (oldGait.peakLoadVariabilityPercent != null &&
+              diffText:
+                  (oldGait.peakLoadVariabilityPercent != null &&
                       newGait.peakLoadVariabilityPercent != null)
                   ? _numDiff(
                       oldGait.peakLoadVariabilityPercent!,
@@ -922,7 +950,8 @@ class SessionComparisonScreen extends StatelessWidget {
                 context,
                 icon: Icons.hourglass_top_outlined,
                 title: 'Personal baseline context',
-                subtitle: 'Requires at least 5 valid sessions of the same modality',
+                subtitle:
+                    'Requires at least 5 valid sessions of the same modality',
               ),
               const SizedBox(height: 12),
               Row(
@@ -999,7 +1028,8 @@ class SessionComparisonScreen extends StatelessWidget {
               context,
               icon: Icons.verified_user_outlined,
               title: 'Personal baseline context',
-              subtitle: 'Calculated from ${baseline.sessionCount} prior valid sessions',
+              subtitle:
+                  'Calculated from ${baseline.sessionCount} prior valid sessions',
             ),
             const SizedBox(height: 12),
 
@@ -1084,7 +1114,9 @@ class SessionComparisonScreen extends StatelessWidget {
       return Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
-          Expanded(child: Text(sessionLabel, style: theme.textTheme.bodyMedium)),
+          Expanded(
+            child: Text(sessionLabel, style: theme.textTheme.bodyMedium),
+          ),
           Text('No deviation data', style: theme.textTheme.bodySmall),
         ],
       );
@@ -1155,11 +1187,7 @@ class SessionComparisonScreen extends StatelessWidget {
             color: colorScheme.primaryContainer,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: colorScheme.onPrimaryContainer,
-          ),
+          child: Icon(icon, size: 18, color: colorScheme.onPrimaryContainer),
         ),
         const SizedBox(width: 10),
         Expanded(

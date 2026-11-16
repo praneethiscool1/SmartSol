@@ -90,7 +90,7 @@ class _SessionChartPainter extends CustomPainter {
         ..style = PaintingStyle.stroke,
     );
 
-    // Axis is in kPa (index x 4): 100 index = 400 kPa.
+    // Plot is in stored 0–100 indices; the axis shows the demo kPa scale.
     final labels = <String>['400', '300', '200', '100', '0'];
     for (var index = 0; index < labels.length; index++) {
       final text = TextPainter(

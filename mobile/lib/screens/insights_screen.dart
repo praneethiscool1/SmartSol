@@ -37,10 +37,10 @@ class InsightsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'These statements are generated from recorded pressure data (approximate kPa) and data-quality flags. They do not diagnose or recommend treatment.',
+              'These statements are generated from recorded pressure data (simulated kPa) and data-quality flags. They do not diagnose or recommend treatment.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 18),
             if (latest == null)
@@ -57,7 +57,9 @@ class InsightsScreen extends StatelessWidget {
                   .insightsFor(latest)
                   .map(
                     (insight) => Card(
-                      color: insight.caution ? semantic.warningBackground : null,
+                      color: insight.caution
+                          ? semantic.warningBackground
+                          : null,
                       shape: insight.caution
                           ? RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
@@ -87,7 +89,9 @@ class InsightsScreen extends StatelessWidget {
                           style: TextStyle(
                             color: insight.caution
                                 ? semantic.warningText.withValues(alpha: 0.9)
-                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                                : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                           ),
                         ),
                       ),

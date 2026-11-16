@@ -43,12 +43,16 @@ void main() {
     var forefootPeak = 0.0;
     for (var ms = 0; ms < 1080; ms += 10) {
       final f = source.frameAt(Duration(milliseconds: ms), sequence: ms);
-      heelPeak = [heelPeak, f.valueFor(SensorZone.heelMedial)]
-          .reduce((a, b) => a > b ? a : b);
-      forefootPeak = [forefootPeak, f.valueFor(SensorZone.mth2_3)]
-          .reduce((a, b) => a > b ? a : b);
+      heelPeak = [
+        heelPeak,
+        f.valueFor(SensorZone.heelMedial),
+      ].reduce((a, b) => a > b ? a : b);
+      forefootPeak = [
+        forefootPeak,
+        f.valueFor(SensorZone.mth2_3),
+      ].reduce((a, b) => a > b ? a : b);
     }
-    // index x 4 = kPa: heel ~230-300 kPa, MTH2-3 ~280-380 kPa.
+    // index x 4 = idx: heel ~230-300 idx, MTH2-3 ~280-380 idx.
     expect(heelPeak * 4, inInclusiveRange(200, 320));
     expect(forefootPeak * 4, inInclusiveRange(260, 400));
   });
@@ -74,10 +78,15 @@ void main() {
 
     expect(receivedFrames.length, greaterThanOrEqualTo(4));
     for (var i = 1; i < receivedFrames.length; i++) {
-      expect(receivedFrames[i].sequence, greaterThan(receivedFrames[i - 1].sequence));
+      expect(
+        receivedFrames[i].sequence,
+        greaterThan(receivedFrames[i - 1].sequence),
+      );
       expect(
         receivedFrames[i].timestamp.isAfter(receivedFrames[i - 1].timestamp) ||
-            receivedFrames[i].timestamp.isAtSameMomentAs(receivedFrames[i - 1].timestamp),
+            receivedFrames[i].timestamp.isAtSameMomentAs(
+              receivedFrames[i - 1].timestamp,
+            ),
         isTrue,
       );
     }

@@ -22,6 +22,7 @@ class InMemorySessionStorage implements SessionStorage {
             isSimulated: session.isSimulated,
             frames: session.frames,
             metrics: session.metrics,
+            context: session.context,
             diagnostics: session.effectiveDiagnostics,
           )
         : session;
@@ -42,6 +43,7 @@ class InMemorySessionStorage implements SessionStorage {
             isSimulated: session.isSimulated,
             frames: const <SensorFrame>[],
             metrics: session.metrics,
+            context: session.context,
             diagnostics: session.diagnostics,
           ),
         )

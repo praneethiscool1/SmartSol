@@ -7,6 +7,8 @@ import '../services/backend_gateway.dart';
 import '../services/personal_baseline_service.dart';
 import '../services/session_backend_mapper.dart';
 import '../theme/app_theme.dart';
+import '../utils/formatters.dart';
+import '../utils/pressure_units.dart';
 import '../utils/report_presentation.dart';
 import '../widgets/demo_banner.dart';
 
@@ -126,14 +128,13 @@ class _AiReportScreenState extends State<AiReportScreen> {
         _requestMessage = error.statusCode == 502
             ? 'Gemini received the request but could not produce a valid explanation. Your local SmartSol analysis remains available. Please try again.'
             : (error.statusCode == 504
-                ? 'Gemini request timed out upstream. Your local SmartSol analysis remains available. Please try again.'
-                : 'Gemini explanation is unavailable: ${error.message} Your local SmartSol analysis remains available.');
+                  ? 'Gemini request timed out upstream. Your local SmartSol analysis remains available. Please try again.'
+                  : 'Gemini explanation is unavailable: ${error.message} Your local SmartSol analysis remains available.');
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _requestMessage =
-            'Gemini explanation is unavailable. Your local SmartSol analysis remains available.';
+        _requestMessage = 'Gemini explanation is unavailable. Your local SmartSol analysis remains available.';
       });
     } finally {
       if (mounted) setState(() => _explaining = false);
@@ -189,30 +190,13 @@ class _AiReportScreenState extends State<AiReportScreen> {
             if (widget.session.isSimulated) const DemoBanner(compact: true),
             if (widget.session.isSimulated) const SizedBox(height: 14),
             _SectionCard(
-              title: 'Current engine',
-              icon: Icons.memory_outlined,
-              child: const Text(
-                'SmartSol’s local backend rule engine. It remains available whether or not Gemini is configured. No trained ML model is available.',
-              ),
-            ),
-            const SizedBox(height: 14),
-            _SectionCard(
-              title: 'How to read this report',
-              icon: Icons.fact_check_outlined,
+              title: 'Your walking summary',
+              icon: Icons.directions_walk_outlined,
               child: Text(
-                widget.session.isSimulated
-                    ? 'This is simulated demonstration data (full scale = 400 kPa). It is not an actual sensor measurement. No trained ML prediction is shown.'
-                    : 'The report describes recorded sensor measurements shown in approximate kPa. No trained ML prediction is shown.',
-              ),
-            ),
-            const SizedBox(height: 14),
-            _SectionCard(
-              title: 'Session summary',
-              icon: Icons.analytics_outlined,
-              child: Text(
-                '${widget.session.metrics.sampleCount} frames • '
-                '${widget.session.metrics.gaitAnalysis.cycleCount} candidate loading cycles • '
-                'simulated demo data in approximate kPa',
+                '${formatDuration(widget.session.activeDuration)} of walking • '
+                '${widget.session.metrics.estimatedSteps} estimated steps • '
+                'peak pressure ${formatPressure(widget.session.metrics.peakLoad)}'
+                '${widget.session.isSimulated ? " (demo — simulated pressure)" : " (not calibrated)"}',
               ),
             ),
             const SizedBox(height: 14),
@@ -281,13 +265,13 @@ class _AiReportScreenState extends State<AiReportScreen> {
             const SizedBox(height: 22),
             if (_analysis == null) ...<Widget>[
               Text(
-                'Offline fallback',
+                'What we noticed',
                 style: Theme.of(context).textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
               const Text(
-                'Local analytics continue to work when the backend is disconnected or you decline consent.',
+                'Worked out on this phone. It keeps working without the backend or when you decline consent.',
               ),
               const SizedBox(height: 8),
               ...localInsights.map(
@@ -299,7 +283,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
               ),
             ] else ...<Widget>[
               Text(
-                'Backend report',
+                'What we noticed',
                 style: Theme.of(context).textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
@@ -318,7 +302,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
               ),
               if (uniqueReportMessages(_analysis!.limitations).isNotEmpty)
                 _SectionCard(
-                  title: 'Data quality and limitations',
+                  title: 'Things to know',
                   icon: Icons.info_outline,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,25 +322,35 @@ class _AiReportScreenState extends State<AiReportScreen> {
               ),
               if (_geminiExplanation case final explanation?)
                 _GeminiExplanationCard(explanation: explanation),
-              Card(
-                child: ExpansionTile(
-                  leading: const Icon(Icons.tune_outlined),
-                  title: const Text('Technical details'),
-                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  children: <Widget>[
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Source: ${_analysis!.dataSource.replaceAll('_', ' ')}\n'
-                        'Engine: ${_analysis!.provenance}\n'
-                        'Model status: ${_analysis!.modelStatus.replaceAll('_', ' ')}\n'
-                        'Values: approximate kPa (full scale = 400 kPa) unless physical calibration is documented.',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
+            const SizedBox(height: 8),
+            _SectionCard(
+              title: 'About this data',
+              icon: Icons.fact_check_outlined,
+              child: Text(
+                widget.session.isSimulated
+                    ? 'This is simulated demonstration data. Pressures in kPa are approximate and not an actual sensor measurement. No trained ML prediction is shown.'
+                    : 'The report describes recorded sensor measurements that are not yet pressure-calibrated. No trained ML prediction is shown.',
+              ),
+            ),
+            Card(
+              child: ExpansionTile(
+                leading: const Icon(Icons.tune_outlined),
+                title: const Text('Technical details'),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: <Widget>[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Engine: SmartSol local backend rule engine (available with or without Gemini). No trained ML model is available.\n'
+                      '${widget.session.metrics.sampleCount} frames • ${widget.session.metrics.gaitAnalysis.cycleCount} candidate loading cycles\n'
+                      '${_analysis == null ? "" : "Source: ${_analysis!.dataSource.replaceAll('_', ' ')}\nProvenance: ${_analysis!.provenance}\nModel status: ${_analysis!.modelStatus.replaceAll('_', ' ')}\n"}'
+                      'Values: simulated kPa (demo scale: 100 index points = 400 kPa); no physical calibration is applied.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -535,7 +529,7 @@ class _MessageCard extends StatelessWidget {
       color: caution ? semantic.warningBackground : null,
       shape: caution
           ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppTheme.panelRadius),
               side: BorderSide(color: semantic.warningBorder),
             )
           : null,
@@ -558,9 +552,7 @@ class _MessageCard extends StatelessWidget {
         subtitle: Text(
           message,
           style: TextStyle(
-            color: caution
-                ? semantic.warningText.withValues(alpha: 0.9)
-                : null,
+            color: caution ? semantic.warningText.withValues(alpha: 0.9) : null,
           ),
         ),
       ),

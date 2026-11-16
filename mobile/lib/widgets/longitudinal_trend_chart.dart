@@ -8,7 +8,7 @@ import '../utils/formatters.dart';
 import '../utils/pressure_units.dart';
 
 enum TrendMetric {
-  meanLoad('Mean Load', 'kPa'),
+  meanLoad('Mean Pressure', 'kPa'),
   cadence('Cadence', 'spm'),
   stanceDuration('Stance Time', 'ms');
 
@@ -54,7 +54,11 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
 
     final isSimulated = chronological.isEmpty || chronological.last.isSimulated;
     final sessions = chronological
-        .where((s) => s.isSimulated == isSimulated)
+        .where(
+          (s) =>
+              s.isSimulated == isSimulated &&
+              PersonalBaselineService.contextsMatch(s, chronological.last),
+        )
         .toList(growable: false);
 
     const baselineService = PersonalBaselineService();
@@ -129,12 +133,14 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
                     theme.textTheme.labelSmall?.copyWith(fontSize: 10.5),
                   ),
                 ),
-                segments: TrendMetric.values.map((metric) {
-                  return ButtonSegment<TrendMetric>(
-                    value: metric,
-                    label: Text(metric.label),
-                  );
-                }).toList(growable: false),
+                segments: TrendMetric.values
+                    .map((metric) {
+                      return ButtonSegment<TrendMetric>(
+                        value: metric,
+                        label: Text(metric.label),
+                      );
+                    })
+                    .toList(growable: false),
                 selected: <TrendMetric>{_selectedMetric},
                 onSelectionChanged: (selection) {
                   setState(() {
@@ -174,7 +180,7 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
 
             // Non-clinical disclaimer
             Text(
-              'Simulated pressure estimates (kPa) and engineering estimates. Trends reflect within-subject variations and are not clinical assessments or health indications.',
+              'Simulated demo pressure in kPa (approximate, not calibrated). Mean pressure averages the whole recording, including time with the foot in the air. Trends reflect within-person variation and are not clinical assessments.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 11,
@@ -203,9 +209,7 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
         decoration: BoxDecoration(
           color: colorScheme.primaryContainer.withValues(alpha: 0.4),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: colorScheme.primary.withValues(alpha: 0.3),
-          ),
+          border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
         ),
         child: Row(
           children: <Widget>[
@@ -217,7 +221,7 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Personal baseline established from $validCount valid sessions. Shaded bands show ±1 SD and ±2 SD historical variability.',
+                'Personal baseline established from $validCount valid sessions. Shaded bands describe this displayed collection (including the plotted sessions), not a prediction from earlier recordings.',
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w600,
                   color: colorScheme.onSurface,
@@ -271,7 +275,9 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
             child: LinearProgressIndicator(
               value: (validCount / requiredCount).clamp(0.0, 1.0),
               minHeight: 4,
-              backgroundColor: colorScheme.outlineVariant.withValues(alpha: 0.3),
+              backgroundColor: colorScheme.outlineVariant.withValues(
+                alpha: 0.3,
+              ),
             ),
           ),
           const SizedBox(height: 4),
@@ -307,11 +313,7 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
       ),
       child: Column(
         children: <Widget>[
-          Icon(
-            Icons.show_chart,
-            size: 32,
-            color: colorScheme.onSurfaceVariant,
-          ),
+          Icon(Icons.show_chart, size: 32, color: colorScheme.onSurfaceVariant),
           const SizedBox(height: 8),
           Text(
             'Single session recorded',
@@ -399,14 +401,18 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
       };
       if (metricKey != null) {
         baselineMetric = baseline.metrics[metricKey];
+        if ((baselineMetric?.sessionCount ?? 0) <
+            baseline.requiredSessionCount) {
+          baselineMetric = null;
+        }
       }
     }
 
     final selectedIndex = _selectedSessionIndex;
     final selectedSession =
         selectedIndex != null && selectedIndex < sessions.length
-            ? sessions[selectedIndex]
-            : null;
+        ? sessions[selectedIndex]
+        : null;
     final selectedVal = selectedIndex != null && selectedIndex < values.length
         ? values[selectedIndex]
         : null;
@@ -463,9 +469,9 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
               if (dx >= 0 && chartWidth > 0) {
                 final ratio = dx / chartWidth;
                 final index = (ratio * (sessions.length - 1)).round().clamp(
-                      0,
-                      sessions.length - 1,
-                    );
+                  0,
+                  sessions.length - 1,
+                );
                 setState(() => _selectedSessionIndex = index);
               }
             },
@@ -517,18 +523,21 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
         if (baselineMetric != null) ...<Widget>[
           _LegendItem(
             color: colorScheme.primary.withValues(alpha: 0.8),
-            label: 'Baseline Mean (${_scale(baselineMetric.mean).toStringAsFixed(1)})',
+            label:
+                'Baseline Mean (${_scale(baselineMetric.mean).toStringAsFixed(1)})',
             isDashed: true,
           ),
           if (baselineMetric.standardDeviation > 0) ...<Widget>[
             _LegendItem(
               color: colorScheme.primary.withValues(alpha: 0.3),
-              label: '±1 SD (${_scale(baselineMetric.standardDeviation).toStringAsFixed(1)})',
+              label:
+                  '±1 SD (${_scale(baselineMetric.standardDeviation).toStringAsFixed(1)})',
               isRect: true,
             ),
             _LegendItem(
               color: colorScheme.primary.withValues(alpha: 0.15),
-              label: '±2 SD (${(_scale(baselineMetric.standardDeviation) * 2).toStringAsFixed(1)})',
+              label:
+                  '±2 SD (${(_scale(baselineMetric.standardDeviation) * 2).toStringAsFixed(1)})',
               isRect: true,
             ),
           ] else
@@ -550,14 +559,16 @@ class _LongitudinalTrendChartState extends State<LongitudinalTrendChart> {
   }
 
   /// Baseline statistics are stored as load indices; mean load is shown in kPa.
+  /// Only the mean-pressure metric is converted; cadence/stance are untouched.
   double _scale(double value) =>
       _selectedMetric == TrendMetric.meanLoad ? indexToKpa(value) : value;
 
   double? _valueForSession(WalkingSession session, TrendMetric metric) {
     return switch (metric) {
       TrendMetric.meanLoad => indexToKpa(session.metrics.meanLoad),
-      TrendMetric.cadence => session.metrics.gaitAnalysis.estimatedCadenceSpm ??
-          session.metrics.cadenceStepsPerMinute,
+      TrendMetric.cadence =>
+        session.metrics.gaitAnalysis.estimatedCadenceSpm ??
+            session.metrics.cadenceStepsPerMinute,
       TrendMetric.stanceDuration =>
         session.metrics.gaitAnalysis.averageStanceDurationMs,
     };
@@ -596,11 +607,7 @@ class _LegendItem extends StatelessWidget {
         ),
       );
     } else if (isDashed) {
-      glyph = Container(
-        width: 14,
-        height: 2,
-        color: color,
-      );
+      glyph = Container(width: 14, height: 2, color: color);
     } else if (isHollow) {
       glyph = Container(
         width: 8,
@@ -748,9 +755,10 @@ class _LongitudinalPainter extends CustomPainter {
 
       if (std > 0) {
         // ±2 SD Band
-        final top2 = yFor(mean + 2 * std).clamp(chartRect.top, chartRect.bottom);
-        final bottom2 =
-            yFor(mean - 2 * std).clamp(chartRect.top, chartRect.bottom);
+        final top2 = yFor(mean + 2 * std)
+            .clamp(chartRect.top, chartRect.bottom);
+        final bottom2 = yFor(mean - 2 * std)
+            .clamp(chartRect.top, chartRect.bottom);
         canvas.drawRect(
           Rect.fromLTRB(chartRect.left, top2, chartRect.right, bottom2),
           Paint()..color = band2Color,
@@ -758,8 +766,7 @@ class _LongitudinalPainter extends CustomPainter {
 
         // ±1 SD Band
         final top1 = yFor(mean + std).clamp(chartRect.top, chartRect.bottom);
-        final bottom1 =
-            yFor(mean - std).clamp(chartRect.top, chartRect.bottom);
+        final bottom1 = yFor(mean - std).clamp(chartRect.top, chartRect.bottom);
         canvas.drawRect(
           Rect.fromLTRB(chartRect.left, top1, chartRect.right, bottom1),
           Paint()..color = band1Color,
@@ -847,7 +854,8 @@ class _LongitudinalPainter extends CustomPainter {
       }
 
       // X-Axis Date / Session Label (sparse if many sessions)
-      final showLabel = values.length <= 8 ||
+      final showLabel =
+          values.length <= 8 ||
           i == 0 ||
           i == values.length - 1 ||
           (i % (values.length ~/ 4) == 0);
@@ -859,8 +867,9 @@ class _LongitudinalPainter extends CustomPainter {
             text: labelText,
             style: TextStyle(
               color: selectedIndex == i ? lineColor : labelColor,
-              fontWeight:
-                  selectedIndex == i ? FontWeight.bold : FontWeight.normal,
+              fontWeight: selectedIndex == i
+                  ? FontWeight.bold
+                  : FontWeight.normal,
               fontSize: 9.5,
             ),
           ),

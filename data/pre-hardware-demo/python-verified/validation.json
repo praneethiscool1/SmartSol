@@ -1,0 +1,11 @@
+{
+  "valid": true,
+  "errors": [],
+  "warnings": [
+    "Simulated rows are allowed for pipeline tests but cannot train clinical models.",
+    "Dataset contains no physical-sensor recordings."
+  ],
+  "session_count": 1,
+  "participant_count": 1,
+  "contains_simulated_data": true
+}

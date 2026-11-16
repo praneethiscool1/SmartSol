@@ -12,7 +12,7 @@ class SensorReadingCard extends StatelessWidget {
 
   final SensorZone zone;
 
-  /// Internal 0-100 load index (shown as kPa).
+  /// Internal 0-100 load index (shown as demo kPa).
   final double value;
 
   @override
@@ -52,17 +52,15 @@ class SensorReadingCard extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     zone.shortLabel,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant),
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     formatLoad(value),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],

@@ -67,13 +67,12 @@ class FilePreferencesStorage implements PreferencesStorage {
 
 class InMemoryPreferencesStorage implements PreferencesStorage {
   InMemoryPreferencesStorage([Map<String, dynamic>? initial])
-      : _data = Map<String, dynamic>.from(initial ?? <String, dynamic>{});
+    : _data = Map<String, dynamic>.from(initial ?? <String, dynamic>{});
 
   final Map<String, dynamic> _data;
 
   @override
-  Future<Map<String, dynamic>> load() async =>
-      Map<String, dynamic>.from(_data);
+  Future<Map<String, dynamic>> load() async => Map<String, dynamic>.from(_data);
 
   @override
   Future<void> save(Map<String, dynamic> data) async {

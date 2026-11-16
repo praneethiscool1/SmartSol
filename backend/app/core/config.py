@@ -11,12 +11,6 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 class Settings:
     host: str = os.getenv("SMARTSOL_HOST", "127.0.0.1")
     port: int = int(os.getenv("SMARTSOL_PORT", "8000"))
-    request_timeout_seconds: float = float(
-        os.getenv("SMARTSOL_REQUEST_TIMEOUT_SECONDS", "10")
-    )
-    max_analyses_per_minute: int = int(
-        os.getenv("SMARTSOL_MAX_ANALYSES_PER_MINUTE", "30")
-    )
     gemini_api_key: str | None = os.getenv("GEMINI_API_KEY") or None
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
     gemini_request_timeout_seconds: float = float(

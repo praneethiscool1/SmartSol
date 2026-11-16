@@ -21,6 +21,10 @@ def participant_wise_split(
         raise DataReadinessError(f"Target column '{target_column}' contains missing values.")
     if (features["source_type"] == "simulated").any():
         raise DataReadinessError("Simulated sessions must not be used for model training.")
+    if not features["source_type"].eq("physical_sensor").all():
+        raise DataReadinessError("Training requires explicitly physical_sensor provenance.")
+    if features["participant_id"].isna().any() or features["participant_id"].astype(str).str.strip().eq("").any():
+        raise DataReadinessError("Participant identifiers must be complete for leakage-safe splitting.")
     if features["participant_id"].nunique() < 2:
         raise DataReadinessError("Participant-wise evaluation needs at least two participants.")
     splitter = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=42)

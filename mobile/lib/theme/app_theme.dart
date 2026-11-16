@@ -115,23 +115,38 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   AppSemanticColors lerp(ThemeExtension<AppSemanticColors>? other, double t) {
     if (other is! AppSemanticColors) return this;
     return AppSemanticColors(
-      footSilhouetteFill:
-          Color.lerp(footSilhouetteFill, other.footSilhouetteFill, t)!,
-      footSilhouetteStroke:
-          Color.lerp(footSilhouetteStroke, other.footSilhouetteStroke, t)!,
+      footSilhouetteFill: Color.lerp(
+        footSilhouetteFill,
+        other.footSilhouetteFill,
+        t,
+      )!,
+      footSilhouetteStroke: Color.lerp(
+        footSilhouetteStroke,
+        other.footSilhouetteStroke,
+        t,
+      )!,
       chartGrid: Color.lerp(chartGrid, other.chartGrid, t)!,
       chartLabel: Color.lerp(chartLabel, other.chartLabel, t)!,
-      warningBackground:
-          Color.lerp(warningBackground, other.warningBackground, t)!,
+      warningBackground: Color.lerp(
+        warningBackground,
+        other.warningBackground,
+        t,
+      )!,
       warningText: Color.lerp(warningText, other.warningText, t)!,
       warningBorder: Color.lerp(warningBorder, other.warningBorder, t)!,
       successColor: Color.lerp(successColor, other.successColor, t)!,
-      demoBadgeBackground:
-          Color.lerp(demoBadgeBackground, other.demoBadgeBackground, t)!,
+      demoBadgeBackground: Color.lerp(
+        demoBadgeBackground,
+        other.demoBadgeBackground,
+        t,
+      )!,
       demoBadgeText: Color.lerp(demoBadgeText, other.demoBadgeText, t)!,
       demoBadgeBorder: Color.lerp(demoBadgeBorder, other.demoBadgeBorder, t)!,
-      elevatedCardColor:
-          Color.lerp(elevatedCardColor, other.elevatedCardColor, t)!,
+      elevatedCardColor: Color.lerp(
+        elevatedCardColor,
+        other.elevatedCardColor,
+        t,
+      )!,
       matBackground: Color.lerp(matBackground, other.matBackground, t)!,
       matGrid: Color.lerp(matGrid, other.matGrid, t)!,
       matText: Color.lerp(matText, other.matText, t)!,
@@ -174,7 +189,9 @@ class AppTheme {
   /// rebuilds ~30 times per second during a live session.
   static ThemeData get matTheme => _matTheme ??= darkTheme;
 
-  static const double panelRadius = 20;
+  /// One panel radius for every card. Older screens hard-code 16, so the
+  /// whole app now shares it.
+  static const double panelRadius = 16;
   static const double controlRadius = 14;
 
   static ThemeData get lightTheme {

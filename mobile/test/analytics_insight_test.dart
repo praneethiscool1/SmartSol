@@ -55,15 +55,19 @@ void main() {
     final limitation = limitationCards.first;
     expect(
       limitation.message,
-      contains('Readings are simulated values shown in approximate kPa (full scale = 400 kPa).'),
+      contains(
+        'Readings are simulated demo pressures shown in approximate kPa (100 index points = 400 kPa).',
+      ),
     );
     expect(
       limitation.message,
-      contains('Calibrated physical pressure sensors are unavailable.'),
+      contains('They are not calibrated sensor measurements.'),
     );
     expect(
       limitation.message,
-      contains('Data is for demonstration and engineering development, not clinical diagnosis.'),
+      contains(
+        'Data is for demonstration and engineering development, not clinical diagnosis.',
+      ),
     );
   });
 

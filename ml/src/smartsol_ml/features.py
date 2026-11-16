@@ -8,6 +8,8 @@ def extract_session_features(frame: pd.DataFrame) -> pd.DataFrame:
     report = validate_frame_dataset(frame)
     if not report.valid:
         raise ValueError("Invalid dataset: " + "; ".join(report.errors))
+    frame = frame.copy()
+    frame[list(SENSOR_COLUMNS)] = frame[list(SENSOR_COLUMNS)].apply(pd.to_numeric)
     grouped = frame.groupby(["session_id", "participant_id", "source_type"], sort=False)
     records: list[dict[str, float | int | str]] = []
     for (session_id, participant_id, source_type), session in grouped:

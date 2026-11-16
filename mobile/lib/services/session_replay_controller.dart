@@ -11,10 +11,10 @@ class SessionReplayController extends ChangeNotifier {
   SessionReplayController({
     required List<SensorFrame> frames,
     CentreOfLoadService colService = const CentreOfLoadService(),
-  })  : frames = List<SensorFrame>.unmodifiable(frames),
-        _colPoints = List<CentreOfLoadPoint?>.unmodifiable(
-          frames.map(colService.computeForFrame),
-        ) {
+  }) : frames = List<SensorFrame>.unmodifiable(frames),
+       _colPoints = List<CentreOfLoadPoint?>.unmodifiable(
+         frames.map(colService.computeForFrame),
+       ) {
     _totalDuration = this.frames.length < 2
         ? Duration.zero
         : this.frames.last.timestamp.difference(this.frames.first.timestamp);
@@ -68,9 +68,7 @@ class SessionReplayController extends ChangeNotifier {
   /// Elapsed duration from the first frame to the current frame.
   Duration get currentElapsedDuration {
     if (frames.isEmpty || _currentIndex <= 0) return Duration.zero;
-    return frames[_currentIndex]
-        .timestamp
-        .difference(frames.first.timestamp);
+    return frames[_currentIndex].timestamp.difference(frames.first.timestamp);
   }
 
   /// Playback progress normalized from 0.0 to 1.0.
@@ -151,6 +149,30 @@ class SessionReplayController extends ChangeNotifier {
       }
       notifyListeners();
     }
+  }
+
+  /// Pauses at the recorded frame nearest a detected event's time offset.
+  void seekToOffset(Duration offset) {
+    if (frames.isEmpty) return;
+    pause();
+    final target = frames.first.timestamp.add(offset);
+    var low = 0;
+    var high = frames.length - 1;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (frames[mid].timestamp.isBefore(target)) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    var nearest = low;
+    if (low > 0 &&
+        frames[low - 1].timestamp.difference(target).inMicroseconds.abs() <=
+            frames[low].timestamp.difference(target).inMicroseconds.abs()) {
+      nearest = low - 1;
+    }
+    seekToFrame(nearest);
   }
 
   /// Seeks to a proportional position between 0.0 and 1.0.

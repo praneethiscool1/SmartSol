@@ -16,7 +16,7 @@ ZONE_NAMES = (
 
 
 class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
 class ZoneSummary(StrictModel):
@@ -76,6 +76,8 @@ class SessionAnalysisRequest(StrictModel):
 
     @model_validator(mode="after")
     def validate_zone_mapping(self) -> "SessionAnalysisRequest":
+        if set(self.regional_load_indices) != {"Rearfoot", "Midfoot", "Forefoot"}:
+            raise ValueError("Expected Rearfoot, Midfoot and Forefoot regional indices")
         supplied = {item.zone for item in self.zone_summaries}
         if supplied != set(ZONE_NAMES):
             raise ValueError("zone_summaries must contain each SmartSol zone exactly once")

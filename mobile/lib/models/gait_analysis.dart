@@ -13,10 +13,16 @@ enum GaitQualityIssue {
   insufficientCycles,
   calibrationUnavailable,
   simulatedData,
+  interruptedRecording,
+  missingFrames,
 }
 
 extension GaitQualityIssueDetails on GaitQualityIssue {
   String get message => switch (this) {
+    GaitQualityIssue.missingFrames =>
+      'Gaps in the frame stream limit timing and baseline comparisons.',
+    GaitQualityIssue.interruptedRecording =>
+      'Recovered interrupted recording; excluded from personal baselines.',
     GaitQualityIssue.insufficientFrames =>
       'Too few sensor frames were recorded for a reliable pattern estimate.',
     GaitQualityIssue.invalidTimestamps =>
@@ -37,13 +43,15 @@ extension GaitQualityIssueDetails on GaitQualityIssue {
   };
 
   bool get blocksPatternAssessment => switch (this) {
+    GaitQualityIssue.missingFrames ||
+    GaitQualityIssue.saturatedChannel ||
+    GaitQualityIssue.interruptedRecording ||
     GaitQualityIssue.insufficientFrames ||
     GaitQualityIssue.invalidTimestamps ||
     GaitQualityIssue.invalidSensorValues ||
     GaitQualityIssue.lowSignal ||
     GaitQualityIssue.incompleteSession ||
     GaitQualityIssue.insufficientCycles => true,
-    GaitQualityIssue.saturatedChannel ||
     GaitQualityIssue.calibrationUnavailable ||
     GaitQualityIssue.simulatedData => false,
   };

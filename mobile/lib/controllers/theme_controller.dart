@@ -4,7 +4,7 @@ import '../services/preferences_service.dart';
 
 class ThemeController extends ChangeNotifier {
   ThemeController({PreferencesStorage? storage})
-      : _storage = storage ?? FilePreferencesStorage();
+    : _storage = storage ?? FilePreferencesStorage();
 
   final PreferencesStorage _storage;
   ThemeMode _themeMode = ThemeMode.system;

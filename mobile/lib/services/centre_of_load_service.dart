@@ -223,8 +223,9 @@ class CentreOfLoadService {
       final cyclePoints = <CentreOfLoadPoint>[];
 
       for (final frame in frames) {
-        final offsetMs =
-            frame.timestamp.difference(sessionStart).inMilliseconds;
+        final offsetMs = frame.timestamp
+            .difference(sessionStart)
+            .inMilliseconds;
         if (offsetMs < cycle.startOffsetMs) continue;
         if (offsetMs > cycle.endOffsetMs) break;
 
@@ -261,6 +262,9 @@ class CentreOfLoadService {
     required List<DetectedGaitCycle> cycles,
     int segmentCount = 20,
   }) {
+    if (segmentCount < 2) {
+      throw ArgumentError.value(segmentCount, 'segmentCount');
+    }
     final cycleTrajectories = computeCycleTrajectories(
       frames: frames,
       cycles: cycles,
@@ -268,7 +272,16 @@ class CentreOfLoadService {
 
     // Filter to cycles that have enough points for meaningful averaging.
     final usable = cycleTrajectories
-        .where((ct) => ct.points.length >= segmentCount ~/ 2)
+        .where(
+          (ct) =>
+              ct.points.length >= (segmentCount ~/ 2).clamp(2, 1000000) &&
+              List.generate(
+                ct.points.length - 1,
+                (i) => ct.points[i + 1].timestamp
+                    .difference(ct.points[i].timestamp)
+                    .inMilliseconds,
+              ).every((gap) => gap > 0 && gap <= 100),
+        )
         .toList(growable: false);
 
     if (usable.length < 3) return null;
@@ -282,15 +295,28 @@ class CentreOfLoadService {
       var count = 0;
 
       for (final ct in usable) {
-        // Map segment index to the corresponding point in this cycle
-        // via linear interpolation of the point index.
-        final pointIndex =
-            (seg * (ct.points.length - 1) / (segmentCount - 1)).round();
-        final idx = pointIndex.clamp(0, ct.points.length - 1);
-        final point = ct.points[idx];
-        sumX += point.x;
-        sumY += point.y;
-        sumLoad += point.totalLoad;
+        final first = ct.points.first.timestamp;
+        final span = ct.points.last.timestamp.difference(first).inMicroseconds;
+        final target = first.add(
+          Duration(microseconds: (span * seg / (segmentCount - 1)).round()),
+        );
+        var right = 1;
+        while (right < ct.points.length - 1 &&
+            ct.points[right].timestamp.isBefore(target)) {
+          right++;
+        }
+        final a = ct.points[right - 1];
+        final b = ct.points[right];
+        final dt = b.timestamp.difference(a.timestamp).inMicroseconds;
+        final fraction = dt <= 0
+            ? 0.0
+            : (target.difference(a.timestamp).inMicroseconds / dt).clamp(
+                0.0,
+                1.0,
+              );
+        sumX += a.x + (b.x - a.x) * fraction;
+        sumY += a.y + (b.y - a.y) * fraction;
+        sumLoad += a.totalLoad + (b.totalLoad - a.totalLoad) * fraction;
         count++;
       }
 
@@ -299,13 +325,18 @@ class CentreOfLoadService {
           CentreOfLoadPoint(
             x: sumX / count,
             y: sumY / count,
-            // Use the first usable cycle's timestamp at corresponding index
-            // as a representative timestamp for this averaged segment.
-            timestamp: usable.first.points[
-                (seg * (usable.first.points.length - 1) / (segmentCount - 1))
-                    .round()
-                    .clamp(0, usable.first.points.length - 1)]
-                .timestamp,
+            // Representative time on the first usable cycle's valid-load span.
+            timestamp: usable.first.points.first.timestamp.add(
+              Duration(
+                microseconds:
+                    (usable.first.points.last.timestamp
+                                .difference(usable.first.points.first.timestamp)
+                                .inMicroseconds *
+                            seg /
+                            (segmentCount - 1))
+                        .round(),
+              ),
+            ),
             sequence: seg,
             totalLoad: sumLoad / count,
           ),

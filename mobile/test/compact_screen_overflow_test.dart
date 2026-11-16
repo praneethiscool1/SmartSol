@@ -28,30 +28,28 @@ class _NoopBackendGateway implements BackendGateway {
   @override
   Future<BackendAnalysisResponse> analyzeSession(
     BackendSessionAnalysisRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 
   @override
   Future<BackendGeminiExplanation> explainSessionWithGemini(
     BackendGeminiExplanationRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const viewports = <Size>[
-    Size(360, 640),
-    Size(320, 568),
-  ];
+  const viewports = <Size>[Size(360, 640), Size(320, 568)];
 
   for (final size in viewports) {
     for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
       final themeName = theme.brightness == Brightness.light ? 'Light' : 'Dark';
-      final prefix = '${size.width.toInt()}x${size.height.toInt()} ($themeName)';
+      final prefix =
+          '${size.width.toInt()}x${size.height.toInt()} ($themeName)';
 
-      testWidgets('HomeScreen (empty) renders without overflow on $prefix', (tester) async {
+      testWidgets('HomeScreen (empty) renders without overflow on $prefix', (
+        tester,
+      ) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
@@ -82,42 +80,47 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('HomeScreen (with session) renders without overflow on $prefix', (tester) async {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
+      testWidgets(
+        'HomeScreen (with session) renders without overflow on $prefix',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
 
-        final storage = InMemorySessionStorage();
-        final session = simulatedSession(frameCount: 50);
-        await storage.save(session);
-        final repo = SessionRepository(storage);
-        final controller = SessionController(
-          repository: repo,
-          sensorSource: SimulatedSensorDataSource(),
-        );
-        await controller.initialize();
+          final storage = InMemorySessionStorage();
+          final session = simulatedSession(frameCount: 50);
+          await storage.save(session);
+          final repo = SessionRepository(storage);
+          final controller = SessionController(
+            repository: repo,
+            sensorSource: SimulatedSensorDataSource(),
+          );
+          await controller.initialize();
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              body: HomeScreen(
-                controller: controller,
-                onOpenSession: (_) async {},
-                onOpenLiveSession: () async {},
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: HomeScreen(
+                  controller: controller,
+                  onOpenSession: (_) async {},
+                  onOpenLiveSession: () async {},
+                ),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        expect(tester.takeException(), isNull);
-      });
+          expect(tester.takeException(), isNull);
+        },
+      );
 
-      testWidgets('LiveSessionScreen renders without overflow on $prefix', (tester) async {
+      testWidgets('LiveSessionScreen renders without overflow on $prefix', (
+        tester,
+      ) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
@@ -145,7 +148,9 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('SessionSummaryScreen renders without overflow on $prefix', (tester) async {
+      testWidgets('SessionSummaryScreen renders without overflow on $prefix', (
+        tester,
+      ) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {

@@ -5,15 +5,16 @@ import '../models/walking_session.dart';
 import '../services/session_replay_controller.dart';
 import '../utils/formatters.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/cycle_explorer.dart';
+import '../widgets/cycle_overlay_card.dart';
+import '../theme/app_theme.dart';
 import '../widgets/foot_pressure_map.dart';
+import '../widgets/pressure_mat_panel.dart';
 
 /// Interactive replay screen for historical walking sessions, playing back
 /// recorded frames with microsecond timestamp fidelity across all eight zones.
 class SessionReplayScreen extends StatefulWidget {
-  const SessionReplayScreen({
-    super.key,
-    required this.session,
-  });
+  const SessionReplayScreen({super.key, required this.session});
 
   final WalkingSession session;
 
@@ -39,8 +40,9 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
   String _formatReplayTime(Duration duration) {
     final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
-    final millis =
-        (duration.inMilliseconds.remainder(1000) ~/ 10).toString().padLeft(2, '0');
+    final millis = (duration.inMilliseconds.remainder(1000) ~/ 10)
+        .toString()
+        .padLeft(2, '0');
     return '$minutes:$seconds.$millis';
   }
 
@@ -97,8 +99,23 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     const DemoBanner(compact: true),
+                    CycleExplorer(
+                      cycles: session.metrics.gaitAnalysis.cycles,
+                      onSeek: _controller.seekToOffset,
+                    ),
                     const SizedBox(height: 12),
 
+                    CycleOverlayCard(
+                      frames: session.frames,
+                      cycles: session.metrics.gaitAnalysis.cycles,
+                    ),
+                    if (session.context.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          'Recording context: ${session.context.entries.map((e) => "${e.key}: ${e.value}").join(" · ")}',
+                        ),
+                      ),
                     // Header Info
                     Row(
                       children: <Widget>[
@@ -128,15 +145,8 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                     // Plantar visualization card
                     AnimatedBuilder(
                       animation: _controller,
-                      builder: (context, _) => Card(
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(
-                            color: colorScheme.outlineVariant
-                                .withValues(alpha: 0.6),
-                          ),
-                        ),
+                      builder: (context, _) => PressureMatPanel(
+                        padding: EdgeInsets.zero,
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -163,11 +173,9 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: colorScheme.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: colorScheme.outlineVariant
-                                        .withValues(alpha: 0.4),
+                                  color: AppSemanticColors.dark.matGrid,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.controlRadius,
                                   ),
                                 ),
                                 child: Row(
@@ -178,8 +186,10 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                                       height: 8,
                                       decoration: BoxDecoration(
                                         color: _controller.currentCol != null
-                                            ? const Color(0xFF2563EB)
-                                            : colorScheme.outline,
+                                            ? const Color(0xFF7DB4FF)
+                                            : AppSemanticColors
+                                                  .dark
+                                                  .matMutedText,
                                         shape: BoxShape.circle,
                                       ),
                                     ),
@@ -187,19 +197,18 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                                     Expanded(
                                       child: Text(
                                         _controller.currentCol != null
-                                            ? 'Est. CoL: (${_controller.currentCol!.x.toStringAsFixed(1)}, ${_controller.currentCol!.y.toStringAsFixed(1)}) • Load: ${_controller.currentCol!.totalLoad.toStringAsFixed(0)}'
-                                            : 'Swing phase / Low load (CoL undefined)',
+                                            ? 'Centre of load (${_controller.currentCol!.x.toStringAsFixed(2)}, ${_controller.currentCol!.y.toStringAsFixed(2)})'
+                                            : 'Foot in the air – no load',
                                         textAlign: TextAlign.center,
                                         overflow: TextOverflow.ellipsis,
                                         maxLines: 1,
-                                        style:
-                                            theme.textTheme.labelSmall?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          fontFamily:
-                                              _controller.currentCol != null
-                                                  ? 'monospace'
-                                                  : null,
-                                        ),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: AppSemanticColors
+                                                  .dark
+                                                  .matText,
+                                            ),
                                       ),
                                     ),
                                   ],
@@ -227,8 +236,9 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                           side: BorderSide(
-                            color: colorScheme.outlineVariant
-                                .withValues(alpha: 0.6),
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.6,
+                            ),
                           ),
                         ),
                         child: Padding(
@@ -244,8 +254,7 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                                     _formatReplayTime(
                                       _controller.currentElapsedDuration,
                                     ),
-                                    style:
-                                        theme.textTheme.titleSmall?.copyWith(
+                                    style: theme.textTheme.titleSmall?.copyWith(
                                       fontWeight: FontWeight.w800,
                                       fontFamily: 'monospace',
                                     ),
@@ -262,13 +271,16 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                                         maxLines: 1,
                                         style: theme.textTheme.labelSmall
                                             ?.copyWith(
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
                                       ),
                                     ),
                                   ),
                                   Text(
-                                    _formatReplayTime(_controller.totalDuration),
+                                    _formatReplayTime(
+                                      _controller.totalDuration,
+                                    ),
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: colorScheme.onSurfaceVariant,
                                       fontFamily: 'monospace',
@@ -293,8 +305,7 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
 
                               // Playback transport controls row
                               Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: <Widget>[
                                   IconButton(
                                     icon: const Icon(Icons.replay),
@@ -339,8 +350,9 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                                     tapTargetSize:
                                         MaterialTapTargetSize.shrinkWrap,
                                     textStyle: WidgetStateProperty.all(
-                                      theme.textTheme.labelSmall
-                                          ?.copyWith(fontSize: 10),
+                                      theme.textTheme.labelSmall?.copyWith(
+                                        fontSize: 10,
+                                      ),
                                     ),
                                   ),
                                   segments: const <ButtonSegment<double>>[
@@ -357,9 +369,7 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                                       label: Text('2x'),
                                     ),
                                   ],
-                                  selected: <double>{
-                                    _controller.playbackSpeed,
-                                  },
+                                  selected: <double>{_controller.playbackSpeed},
                                   onSelectionChanged: (set) =>
                                       _controller.setPlaybackSpeed(set.first),
                                 ),
@@ -380,8 +390,7 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
                                   ),
                                   child: Text(
                                     'Replay reached end of session',
-                                    style:
-                                        theme.textTheme.labelSmall?.copyWith(
+                                    style: theme.textTheme.labelSmall?.copyWith(
                                       color: colorScheme.onPrimaryContainer,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -397,7 +406,7 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
 
                     // Disclaimer Notice
                     Text(
-                      'Replay of simulated demo data in approximate kPa (full scale = 400 kPa). Not calibrated physical pressure or clinical assessment.',
+                      'Replay of simulated demo data. Pressures in kPa are approximate (full scale 400 kPa) and not a calibrated or clinical measurement.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                         fontSize: 11.5,
@@ -448,46 +457,47 @@ class _SessionReplayScreenState extends State<SessionReplayScreen> {
 
   Widget _buildZoneGrid(BuildContext context, List<double>? loads) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final zones = SensorZone.values;
+    final mat = AppSemanticColors.dark;
 
     return Wrap(
       spacing: 6,
       runSpacing: 6,
-      children: zones.map((zone) {
-        final loadVal = (loads != null && zone.index < loads.length)
-            ? loads[zone.index]
-            : 0.0;
-        return Container(
-          width: 72,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Column(
-            children: <Widget>[
-              Text(
-                zone.shortLabel,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 10,
-                  color: colorScheme.onSurfaceVariant,
-                ),
+      children: zones
+          .map((zone) {
+            final loadVal = (loads != null && zone.index < loads.length)
+                ? loads[zone.index]
+                : 0.0;
+            return Container(
+              width: 72,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+              decoration: BoxDecoration(
+                color: mat.matGrid,
+                borderRadius: BorderRadius.circular(10),
               ),
-              Text(
-                loadVal.toStringAsFixed(1),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  fontFamily: 'monospace',
-                  fontSize: 11,
-                  color: colorScheme.onSurface,
-                ),
+              child: Column(
+                children: <Widget>[
+                  Text(
+                    zone.shortLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 10,
+                      color: mat.matMutedText,
+                    ),
+                  ),
+                  Text(
+                    formatLoad(loadVal),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      color: pressureColor(loadVal / 100),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        );
-      }).toList(growable: false),
+            );
+          })
+          .toList(growable: false),
     );
   }
 }

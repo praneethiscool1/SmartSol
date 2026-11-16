@@ -30,5 +30,5 @@ String formatSessionDate(DateTime date) {
   return '${date.day} ${months[date.month - 1]} ${date.year}, $hour:${date.minute.toString().padLeft(2, '0')} $suffix';
 }
 
-/// Formats an internal 0–100 load index as kilopascals (see pressure_units).
+/// Formats an internal 0–100 load index as simulated demo pressure in kPa (see pressure_units).
 String formatLoad(double value) => formatPressure(value);

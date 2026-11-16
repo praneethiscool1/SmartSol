@@ -14,8 +14,10 @@ class WalkingSession {
     required this.frames,
     required this.metrics,
     this.diagnostics,
+    this.context = const <String, String>{},
   });
 
+  final Map<String, String> context;
   final int? id;
   final DateTime startedAt;
   final DateTime endedAt;
@@ -36,8 +38,9 @@ class WalkingSession {
   /// Calculates the acquisition rate based on the span between the first and last frame timestamps.
   double? get firstToLastSpanFrequencyHz {
     if (frames.length < 2) return null;
-    final spanMs =
-        frames.last.timestamp.difference(frames.first.timestamp).inMilliseconds;
+    final spanMs = frames.last.timestamp
+        .difference(frames.first.timestamp)
+        .inMilliseconds;
     if (spanMs <= 0) return null;
     return ((frames.length - 1) * 1000.0) / spanMs;
   }
@@ -73,5 +76,6 @@ class WalkingSession {
     frames: frames,
     metrics: metrics,
     diagnostics: diagnostics,
+    context: context,
   );
 }

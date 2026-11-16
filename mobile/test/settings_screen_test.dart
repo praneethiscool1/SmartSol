@@ -76,6 +76,12 @@ void main() {
     expect(find.text('Storage & Data Management'), findsOneWidget);
     expect(find.text('Sessions'), findsOneWidget);
 
+    // Check Demo and technical tools
+    final readinessTile = find.text('Readiness and demo lab');
+    await tester.scrollUntilVisible(readinessTile, 300);
+    expect(find.text('Demo and technical tools'), findsOneWidget);
+    expect(readinessTile, findsOneWidget);
+
     final clearBtn = find.text('Clear all session data');
     await tester.scrollUntilVisible(clearBtn, 300);
     await tester.ensureVisible(clearBtn);
@@ -99,10 +105,10 @@ void main() {
 class _MockGateway implements BackendGateway {
   @override
   Future<BackendHealth> checkHealth() async => const BackendHealth(
-        status: 'ok',
-        service: 'smartsol-backend',
-        mode: 'development',
-      );
+    status: 'ok',
+    service: 'smartsol-backend',
+    mode: 'development',
+  );
 
   @override
   Future<BackendGeminiStatus> fetchGeminiStatus() async =>
@@ -126,12 +132,10 @@ class _MockGateway implements BackendGateway {
   @override
   Future<BackendAnalysisResponse> analyzeSession(
     BackendSessionAnalysisRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 
   @override
   Future<BackendGeminiExplanation> explainSessionWithGemini(
     BackendGeminiExplanationRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 }

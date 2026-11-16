@@ -36,10 +36,19 @@ def validate_frame_dataset(frame: pd.DataFrame) -> DatasetValidationReport:
             errors.append("Normalized sensor values must be within 0 to 100.")
     except (ValueError, TypeError):
         errors.append("Sensor column values must be numeric.")
-    ordered = frame.sort_values(["session_id", "timestamp_ms"])
-    timestamp_deltas = ordered.groupby("session_id")["timestamp_ms"].diff().dropna()
-    if (timestamp_deltas <= 0).any():
-        errors.append("Timestamps must increase within each session.")
+    for column in ("session_id", "participant_id", "source_type"):
+        if frame[column].isna().any() or frame[column].astype(str).str.strip().eq("").any():
+            errors.append(f"{column} must not be missing or empty.")
+    if not frame["source_type"].isin(["simulated", "physical_sensor"]).all():
+        errors.append("Unknown source_type; use simulated or physical_sensor.")
+    for column in ("participant_id", "source_type"):
+        if (frame.groupby("session_id", dropna=False)[column].nunique(dropna=False) > 1).any():
+            errors.append(f"Each session must have one consistent {column}.")
+    timestamps = pd.to_numeric(frame["timestamp_ms"], errors="coerce")
+    if not np.isfinite(timestamps.to_numpy(dtype=float)).all() or (timestamps < 0).any():
+        errors.append("Timestamps must be finite, numeric and non-negative.")
+    elif (timestamps.groupby(frame["session_id"]).diff().dropna() <= 0).any():
+        errors.append("Timestamps must increase in original recording order within each session.")
     contains_simulated = (frame["source_type"] == "simulated").any()
     if contains_simulated:
         warnings.append("Simulated rows are allowed for pipeline tests but cannot train clinical models.")

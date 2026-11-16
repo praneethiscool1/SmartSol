@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartsol_mobile/controllers/session_controller.dart';
 import 'package:smartsol_mobile/models/sensor_frame.dart';
@@ -15,7 +16,9 @@ import 'package:smartsol_mobile/services/simulated_sensor_data_source.dart';
 void main() {
   group('Sampling Rate & Pipeline Diagnostics (Stages A - F)', () {
     test('SimulatedSensorDataSource emits monotonic timestamps based on actual elapsed time', () async {
-      final source = SimulatedSensorDataSource(sampleInterval: const Duration(milliseconds: 20));
+      final source = SimulatedSensorDataSource(
+        sampleInterval: const Duration(milliseconds: 20),
+      );
       final frames = <SensorFrame>[];
       final sub = source.frames.listen(frames.add);
 
@@ -42,11 +45,15 @@ void main() {
           isTrue,
         );
         expect(
-          curr.timestamp.isAfter(startTime) || curr.timestamp.isAtSameMomentAs(startTime),
+          curr.timestamp.isAfter(startTime) ||
+              curr.timestamp.isAtSameMomentAs(startTime),
           isTrue,
         );
         if (curr.generationElapsed != null && prev.generationElapsed != null) {
-          expect(curr.generationElapsed!, greaterThanOrEqualTo(prev.generationElapsed!));
+          expect(
+            curr.generationElapsed!,
+            greaterThanOrEqualTo(prev.generationElapsed!),
+          );
         }
       }
     });
@@ -54,7 +61,9 @@ void main() {
     test('SessionController tracks all pipeline stages A through F without frame loss', () async {
       final storage = InMemorySessionStorage();
       final repository = SessionRepository(storage);
-      final source = SimulatedSensorDataSource(sampleInterval: const Duration(milliseconds: 20));
+      final source = SimulatedSensorDataSource(
+        sampleInterval: const Duration(milliseconds: 20),
+      );
       final controller = SessionController(
         repository: repository,
         sensorSource: source,
@@ -90,7 +99,8 @@ void main() {
       expect(diag.hasDroppedFrames, isFalse);
 
       // Observed frequency formula check: (sampleCount * 1000) / activeDurationMs
-      final expectedObservedHz = (s.metrics.sampleCount * 1000.0) / s.activeDuration.inMilliseconds;
+      final expectedObservedHz =
+          (s.metrics.sampleCount * 1000.0) / s.activeDuration.inMilliseconds;
       expect(s.observedFrequencyHz, closeTo(expectedObservedHz, 0.01));
 
       // Timestamps must carry receivedAt from controller
@@ -102,7 +112,9 @@ void main() {
     test('Pause and resume maintains strictly monotonic active duration without clock drift', () async {
       final storage = InMemorySessionStorage();
       final repository = SessionRepository(storage);
-      final source = SimulatedSensorDataSource(sampleInterval: const Duration(milliseconds: 20));
+      final source = SimulatedSensorDataSource(
+        sampleInterval: const Duration(milliseconds: 20),
+      );
       final controller = SessionController(
         repository: repository,
         sensorSource: source,
@@ -174,7 +186,8 @@ void main() {
           activeDurationMs: totalActiveMs,
           observedFrequencyHz: (frameCount * 1000.0) / totalActiveMs,
           firstToLastSpanMs: totalActiveMs,
-          firstToLastSpanFrequencyHz: ((frameCount - 1) * 1000.0) / totalActiveMs,
+          firstToLastSpanFrequencyHz:
+              ((frameCount - 1) * 1000.0) / totalActiveMs,
         ),
       );
 
@@ -199,7 +212,10 @@ void main() {
       expect(sessionJson['target_frequency_hz'], 50.0);
       expect(sessionJson['observed_frequency_hz'], closeTo(26.85, 0.1));
       expect(sessionJson['first_to_last_span_ms'], 1862);
-      expect(sessionJson['first_to_last_span_frequency_hz'], closeTo(26.31, 0.1));
+      expect(
+        sessionJson['first_to_last_span_frequency_hz'],
+        closeTo(26.31, 0.1),
+      );
 
       final diagJson = sessionJson['diagnostics'] as Map<String, dynamic>;
       expect(diagJson['callbacks_executed'], frameCount);
@@ -229,18 +245,25 @@ void main() {
           loads: const [10, 10, 10, 10, 10, 10, 10, 10],
         ),
         SensorFrame(
-          timestamp: startTime.add(const Duration(milliseconds: 85)), // 45 ms interval
+          timestamp: startTime.add(
+            const Duration(milliseconds: 85),
+          ), // 45 ms interval
           sequence: 3,
           loads: const [10, 10, 10, 10, 10, 10, 10, 10],
         ),
         SensorFrame(
-          timestamp: startTime.add(const Duration(milliseconds: 105)), // 20 ms interval
+          timestamp: startTime.add(
+            const Duration(milliseconds: 105),
+          ), // 20 ms interval
           sequence: 4,
           loads: const [10, 10, 10, 10, 10, 10, 10, 10],
         ),
       ];
 
-      final stats = SamplingIntervalStats.compute(frames, configuredIntervalMs: 20);
+      final stats = SamplingIntervalStats.compute(
+        frames,
+        configuredIntervalMs: 20,
+      );
       expect(stats, isNotNull);
       // intervals: [20, 20, 45, 20]. sum = 105. mean = 105 / 4 = 26.25 ms
       expect(stats!.meanIntervalMs, 26.25);
@@ -321,8 +344,13 @@ void main() {
         );
       }
 
-      final intervalStats = SamplingIntervalStats.compute(frames, configuredIntervalMs: 20)!;
-      final firstToLastSpanMs = frames.last.timestamp.difference(frames.first.timestamp).inMilliseconds;
+      final intervalStats = SamplingIntervalStats.compute(
+        frames,
+        configuredIntervalMs: 20,
+      )!;
+      final firstToLastSpanMs = frames.last.timestamp
+          .difference(frames.first.timestamp)
+          .inMilliseconds;
 
       final session = WalkingSession(
         id: 19,
@@ -348,7 +376,8 @@ void main() {
           activeDurationMs: activeMs,
           observedFrequencyHz: (frameCount * 1000.0) / activeMs,
           firstToLastSpanMs: firstToLastSpanMs,
-          firstToLastSpanFrequencyHz: ((frameCount - 1) * 1000.0) / firstToLastSpanMs,
+          firstToLastSpanFrequencyHz:
+              ((frameCount - 1) * 1000.0) / firstToLastSpanMs,
           intervalStats: intervalStats,
         ),
       );
@@ -359,7 +388,12 @@ void main() {
 
       // 1. Independently parse CSV rows and extract timestamp_iso
       final csvLines = csv.trim().split('\n');
-      final dataRows = csvLines.where((line) => !line.startsWith('#') && !line.startsWith('timestamp_iso')).toList();
+      final dataRows = csvLines
+          .where(
+            (line) =>
+                !line.startsWith('#') && !line.startsWith('timestamp_iso'),
+          )
+          .toList();
       expect(dataRows.length, frameCount);
 
       final independentCsvIntervals = <double>[];
@@ -376,25 +410,43 @@ void main() {
       }
       expect(independentCsvIntervals.length, frameCount - 1);
 
-      final independentCsvMean = independentCsvIntervals.reduce((a, b) => a + b) / independentCsvIntervals.length;
+      final independentCsvMean =
+          independentCsvIntervals.reduce((a, b) => a + b) /
+          independentCsvIntervals.length;
       independentCsvIntervals.sort();
       final mid = independentCsvIntervals.length ~/ 2;
-      final double independentCsvMedian = independentCsvIntervals.length % 2 == 1
+      final double independentCsvMedian =
+          independentCsvIntervals.length % 2 == 1
           ? independentCsvIntervals[mid]
-          : (independentCsvIntervals[mid - 1] + independentCsvIntervals[mid]) / 2.0;
+          : (independentCsvIntervals[mid - 1] + independentCsvIntervals[mid]) /
+                2.0;
       final independentCsvMin = independentCsvIntervals.first;
       final independentCsvMax = independentCsvIntervals.last;
 
       // Extract CSV header comment lines
-      final meanHeaderLine = csvLines.firstWhere((line) => line.startsWith('# Mean Frame Interval:'));
-      final medianHeaderLine = csvLines.firstWhere((line) => line.startsWith('# Median Frame Interval:'));
-      final minMaxHeaderLine = csvLines.firstWhere((line) => line.startsWith('# Min / Max Frame Interval:'));
+      final meanHeaderLine = csvLines.firstWhere(
+        (line) => line.startsWith('# Mean Frame Interval:'),
+      );
+      final medianHeaderLine = csvLines.firstWhere(
+        (line) => line.startsWith('# Median Frame Interval:'),
+      );
+      final minMaxHeaderLine = csvLines.firstWhere(
+        (line) => line.startsWith('# Min / Max Frame Interval:'),
+      );
 
-      final headerMean = double.parse(meanHeaderLine.replaceAll(RegExp(r'[^0-9.]'), ''));
-      final headerMedian = double.parse(medianHeaderLine.replaceAll(RegExp(r'[^0-9.]'), ''));
+      final headerMean = double.parse(
+        meanHeaderLine.replaceAll(RegExp(r'[^0-9.]'), ''),
+      );
+      final headerMedian = double.parse(
+        medianHeaderLine.replaceAll(RegExp(r'[^0-9.]'), ''),
+      );
       final minMaxParts = minMaxHeaderLine.split(':')[1].split('/');
-      final headerMin = double.parse(minMaxParts[0].replaceAll(RegExp(r'[^0-9.]'), ''));
-      final headerMax = double.parse(minMaxParts[1].replaceAll(RegExp(r'[^0-9.]'), ''));
+      final headerMin = double.parse(
+        minMaxParts[0].replaceAll(RegExp(r'[^0-9.]'), ''),
+      );
+      final headerMax = double.parse(
+        minMaxParts[1].replaceAll(RegExp(r'[^0-9.]'), ''),
+      );
 
       // The CSV header statistics must match independent frame timestamp calculations within 0.001 ms!
       expect(headerMean, closeTo(independentCsvMean, 0.001));
@@ -410,10 +462,14 @@ void main() {
       final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
       final sessionJson = decoded['session'] as Map<String, dynamic>;
       final diagJson = sessionJson['diagnostics'] as Map<String, dynamic>;
-      final distJson = diagJson['sampling_interval_distribution'] as Map<String, dynamic>;
+      final distJson =
+          diagJson['sampling_interval_distribution'] as Map<String, dynamic>;
 
       expect(distJson['mean_interval_ms'], closeTo(independentCsvMean, 0.001));
-      expect(distJson['median_interval_ms'], closeTo(independentCsvMedian, 0.001));
+      expect(
+        distJson['median_interval_ms'],
+        closeTo(independentCsvMedian, 0.001),
+      );
       expect(distJson['min_interval_ms'], closeTo(independentCsvMin, 0.001));
       expect(distJson['max_interval_ms'], closeTo(independentCsvMax, 0.001));
       expect(distJson['significant_delays_count'], 0);
@@ -471,14 +527,20 @@ void main() {
       final csv = exportService.buildCsv(sessionWithoutDiag);
       expect(csv, contains('# Mean Frame Interval: 20.000 ms'));
       expect(csv, contains('# Median Frame Interval: 20.000 ms'));
-      expect(csv, contains('# Min / Max Frame Interval: 20.000 ms / 20.000 ms'));
+      expect(
+        csv,
+        contains('# Min / Max Frame Interval: 20.000 ms / 20.000 ms'),
+      );
 
       final jsonStr = exportService.buildJson(sessionWithoutDiag);
       final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
       final sessionJson = decoded['session'] as Map<String, dynamic>;
       expect(sessionJson.containsKey('diagnostics'), isTrue);
       expect(sessionJson['diagnostics']['callbacks_executed'], 100);
-      expect(sessionJson['diagnostics']['sampling_interval_distribution']['mean_interval_ms'], 20.0);
+      expect(
+        sessionJson['diagnostics']['sampling_interval_distribution']['mean_interval_ms'],
+        20.0,
+      );
     });
 
     test('Session 21 pipeline diagnostics scenario: trailing frame during asynchronous stop teardown is received but safely rejected without dropping session frames', () {
@@ -586,7 +648,7 @@ class _ControllableSensorDataSource implements SensorDataSource {
   void emitFrame({required int sequence}) {
     _controller.add(
       SensorFrame(
-        timestamp: DateTime.now(),
+        timestamp: DateTime(2026).add(Duration(milliseconds: sequence * 20)),
         sequence: sequence,
         loads: const [10, 10, 10, 10, 10, 10, 10, 10],
       ),

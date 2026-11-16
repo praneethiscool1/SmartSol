@@ -14,8 +14,8 @@ class ZoneDistributionCard extends StatefulWidget {
     this.initialViewMode = ZoneDistributionViewMode.bars,
   });
 
-  /// Average load indices (0–100, shown to the user as kPa) keyed by
-  /// [SensorZone].
+  /// Load indices (0–100, shown to the user as demo kPa) keyed by
+  /// [SensorZone]. Callers should pass per-zone PEAKS, not session averages.
   final Map<SensorZone, double> averageByZone;
 
   /// Default view mode when rendered.
@@ -25,10 +25,7 @@ class ZoneDistributionCard extends StatefulWidget {
   State<ZoneDistributionCard> createState() => _ZoneDistributionCardState();
 }
 
-enum ZoneDistributionViewMode {
-  bars,
-  silhouette,
-}
+enum ZoneDistributionViewMode { bars, silhouette }
 
 class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
   late ZoneDistributionViewMode _viewMode;
@@ -56,7 +53,9 @@ class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -123,78 +122,91 @@ class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
             // View mode content
             if (_viewMode == ZoneDistributionViewMode.bars)
               Column(
-                children: zones.map((zone) {
-                  final loadVal = (widget.averageByZone[zone] ?? 0.0).clamp(0.0, 100.0);
-                  final ratio = loadVal / 100.0;
+                children: zones
+                    .map((zone) {
+                      final loadVal = (widget.averageByZone[zone] ?? 0.0).clamp(
+                        0.0,
+                        100.0,
+                      );
+                      final ratio = loadVal / 100.0;
 
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Row(
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Expanded(
-                              child: Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 6,
-                                runSpacing: 2,
-                                children: <Widget>[
-                                  Text(
-                                    zone.label,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 5,
-                                      vertical: 1.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colorScheme.surfaceContainerHighest,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      _regionLabel(zone),
-                                      style: theme.textTheme.labelSmall?.copyWith(
-                                        fontSize: 9.5,
-                                        color: colorScheme.onSurfaceVariant,
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 6,
+                                    runSpacing: 2,
+                                    children: <Widget>[
+                                      Text(
+                                        zone.plainLabel,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 13,
+                                            ),
                                       ),
-                                    ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                          vertical: 1.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colorScheme
+                                              .surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _regionLabel(zone),
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                fontSize: 9.5,
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  formatPressure(loadVal),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontFamily: 'monospace',
+                                    fontSize: 12.5,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              formatPressure(loadVal),
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontFamily: 'monospace',
-                                fontSize: 12.5,
-                                color: colorScheme.onSurface,
+                            const SizedBox(height: 4),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: ratio,
+                                minHeight: 7,
+                                backgroundColor:
+                                    colorScheme.surfaceContainerHighest,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  _barColor(ratio, colorScheme),
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: ratio,
-                            minHeight: 7,
-                            backgroundColor: colorScheme.surfaceContainerHighest,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              _barColor(ratio, colorScheme),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(growable: false),
+                      );
+                    })
+                    .toList(growable: false),
               )
             else
               Center(
@@ -226,13 +238,13 @@ class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
     switch (zone) {
       case SensorZone.heelMedial:
       case SensorZone.heelLateral:
-        return 'Rearfoot';
+        return 'Heel';
       case SensorZone.midfootLateral:
         return 'Midfoot';
       case SensorZone.mth1:
       case SensorZone.mth2_3:
       case SensorZone.mth5:
-        return 'Forefoot';
+        return 'Ball of foot';
       case SensorZone.bigToe:
       case SensorZone.toes2_4:
         return 'Toes';

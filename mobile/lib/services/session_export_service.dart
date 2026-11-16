@@ -16,11 +16,7 @@ enum SaveResultStatus { saved, cancelled, failed }
 
 @immutable
 class SaveResult {
-  const SaveResult({
-    required this.status,
-    this.uri,
-    this.errorMessage,
-  });
+  const SaveResult({required this.status, this.uri, this.errorMessage});
 
   final SaveResultStatus status;
   final String? uri;
@@ -33,13 +29,17 @@ class SaveResult {
 
 class SessionExportService {
   const SessionExportService({MethodChannel? channel})
-      : _channel = channel ??
-            const MethodChannel('com.smartsol.smartsol_mobile/share');
+    : _channel =
+          channel ?? const MethodChannel('com.smartsol.smartsol_mobile/share');
 
   final MethodChannel _channel;
 
   static const String disclaimer =
-      'SIMULATED DEMONSTRATION DATA — Approximate pressure (full scale 100 index = 400 kPa). Not calibrated physical pressure and not clinical diagnosis.';
+      'SIMULATED DEMONSTRATION DATA — Stored values are normalized load indices (0–100); the app shows them as demo kPa (kPa = index x 4, demo-scale-v1). Not calibrated physical pressure and not clinical diagnosis.';
+
+  String _disclaimerFor(WalkingSession session) => session.isSimulated
+      ? disclaimer
+      : 'PHYSICAL SENSOR RECORDING — Normalized load index (0–100). No physical pressure calibration or clinical diagnosis.';
 
   /// Generates a descriptive, unique filename compliant with SmartSol standards:
   /// e.g. `SmartSol_Session_2026-11-04_id1.csv` or `SmartSol_Session_2026-11-04_143025.json`
@@ -53,8 +53,7 @@ class SessionExportService {
     final hh = date.hour.toString().padLeft(2, '0');
     final mm = date.minute.toString().padLeft(2, '0');
     final ss = date.second.toString().padLeft(2, '0');
-    final discriminator =
-        session.id != null ? 'id${session.id}' : '$hh$mm$ss';
+    final discriminator = session.id != null ? 'id${session.id}' : '$hh$mm$ss';
 
     final ext = format == ExportFormat.csv ? 'csv' : 'json';
     return 'SmartSol_Session_${dateStr}_$discriminator.$ext';
@@ -67,8 +66,10 @@ class SessionExportService {
     // Metadata & Clinical Disclaimer Header
     buffer.writeln('# SmartSol Plantar Pressure Data Export');
     buffer.writeln('# Session ID: ${session.id ?? 'unpersisted'}');
-    buffer.writeln('# Disclaimer: $disclaimer');
-    buffer.writeln('# Calibration: 100 load index = 400 kPa (approximate)');
+    buffer.writeln('# Disclaimer: ${_disclaimerFor(session)}');
+    buffer.writeln(
+      '# Calibration: Normalized load index (0–100); no physical calibration. Demo display scale: kPa = index x 4 (simulated sessions only)',
+    );
     buffer.writeln('# Mode: ${session.isSimulated ? 'Simulated' : 'Physical'}');
     buffer.writeln('# Started At: ${session.startedAt.toIso8601String()}');
     buffer.writeln('# Ended At: ${session.endedAt.toIso8601String()}');
@@ -76,7 +77,9 @@ class SessionExportService {
       '# Active Duration Ms: ${session.activeDuration.inMilliseconds}',
     );
     buffer.writeln('# Total Frames: ${session.frames.length}');
-    buffer.writeln('# Estimated Steps: ${session.metrics.estimatedSteps} (both feet estimated)');
+    buffer.writeln(
+      '# Estimated Steps: ${session.metrics.estimatedSteps} (both feet estimated)',
+    );
     buffer.writeln(
       '# Mean Load: ${session.metrics.meanLoad.toStringAsFixed(2)}',
     );
@@ -111,9 +114,7 @@ class SessionExportService {
         '# Significant Delays (>=40ms): ${stats.significantDelaysCount}',
       );
     }
-    buffer.writeln(
-      '# Timing Methodology: ${diag.timingMethodology}',
-    );
+    buffer.writeln('# Timing Methodology: ${diag.timingMethodology}');
 
     // CSV Columns
     buffer.writeln(
@@ -125,9 +126,7 @@ class SessionExportService {
     }
 
     final start = session.frames.first.timestamp;
-    final flags = session.metrics.qualityFlags
-        .join('; ')
-        .replaceAll('"', '""');
+    final flags = session.metrics.qualityFlags.join('; ').replaceAll('"', '""');
 
     for (final frame in session.frames) {
       final elapsed = frame.timestamp.difference(start).inMilliseconds;
@@ -178,7 +177,10 @@ class SessionExportService {
         'format': 'SmartSol Plantar Pressure Session Export',
         'export_version': '1.0',
         'exported_at': DateTime.now().toIso8601String(),
-        'disclaimer': disclaimer,
+        'disclaimer': _disclaimerFor(session),
+        'units': 'normalized_load_index',
+        'demo_display_scale': 'demo-scale-v1: kPa = index * 4 (simulated sessions only; not a calibration)',
+        'zone_order': SensorZone.values.map((zone) => zone.name).toList(),
       },
       'session': <String, dynamic>{
         'id': session.id,
@@ -186,7 +188,8 @@ class SessionExportService {
         'ended_at': session.endedAt.toIso8601String(),
         'active_duration_ms': session.activeDuration.inMilliseconds,
         'is_simulated': session.isSimulated,
-        'calibration': '100 load index = 400 kPa (approximate)',
+        'recording_context': session.context,
+        'calibration': 'Normalized load index (0–100); no physical calibration',
         'target_frequency_hz': session.effectiveDiagnostics.targetFrequencyHz,
         'observed_frequency_hz': session.observedFrequencyHz != null
             ? double.parse(session.observedFrequencyHz!.toStringAsFixed(2))
@@ -194,10 +197,10 @@ class SessionExportService {
         'first_to_last_span_ms': session.firstToLastSpanMs,
         'first_to_last_span_frequency_hz':
             session.firstToLastSpanFrequencyHz != null
-                ? double.parse(
-                    session.firstToLastSpanFrequencyHz!.toStringAsFixed(2),
-                  )
-                : null,
+            ? double.parse(
+                session.firstToLastSpanFrequencyHz!.toStringAsFixed(2),
+              )
+            : null,
         'diagnostics': session.effectiveDiagnostics.toJson(),
         'metrics': <String, dynamic>{
           'sample_count': session.metrics.sampleCount,
@@ -265,8 +268,9 @@ class SessionExportService {
   /// On Android, queries native cache directory configured with FileProvider.
   Future<Directory> getExportDirectory() async {
     try {
-      final nativeDir =
-          await _channel.invokeMethod<String>('getExportDirectory');
+      final nativeDir = await _channel.invokeMethod<String>(
+        'getExportDirectory',
+      );
       if (nativeDir != null && nativeDir.isNotEmpty) {
         final dir = Directory(nativeDir);
         if (!await dir.exists()) {

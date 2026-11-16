@@ -3,14 +3,17 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/sensor_frame.dart';
+import '../models/gait_analysis.dart';
 import '../models/session_pipeline_diagnostics.dart';
 import '../models/walking_session.dart';
 import '../repositories/session_repository.dart';
 import '../services/analytics_service.dart';
+import '../services/recording_draft_store.dart';
 import '../services/insight_service.dart';
 import '../services/personal_baseline_service.dart';
 import '../services/sensor_data_source.dart';
 import '../services/simulated_sensor_data_source.dart';
+import '../services/demo_sensor_data_source.dart';
 
 enum SessionPhase { idle, recording, paused, saving }
 
@@ -19,6 +22,7 @@ class SessionController extends ChangeNotifier {
   factory SessionController({
     required SessionRepository repository,
     required SensorDataSource sensorSource,
+    RecordingDraftStore? draftStore,
     AnalyticsService analytics = const AnalyticsService(),
     InsightService insights = const InsightService(),
     Duration uiNotificationInterval = const Duration(milliseconds: 33),
@@ -28,6 +32,7 @@ class SessionController extends ChangeNotifier {
     analytics,
     insights,
     uiNotificationInterval,
+    draftStore,
   );
 
   SessionController._(
@@ -36,7 +41,107 @@ class SessionController extends ChangeNotifier {
     this._analytics,
     this._insights,
     this._uiNotificationInterval,
+    this._draftStore,
   );
+
+  Map<String, String> _recordingContext = const {};
+  Map<String, String> get recordingContext =>
+      Map.unmodifiable(_recordingContext);
+  void configureDemo(
+    DemoScenario scenario, {
+    String task = 'Walking demo',
+    String footwear = 'Not specified',
+    String surface = 'Not specified',
+  }) {
+    if (_phase != SessionPhase.idle) return;
+    final source = _sensorSource;
+    if (source is DemoSensorDataSource) source.scenario = scenario;
+    _recordingContext = {
+      'scenario': source is DemoSensorDataSource ? scenario.name : 'steady',
+      'task': task,
+      'footwear': footwear,
+      'surface': surface,
+    };
+  }
+
+  final RecordingDraftStore? _draftStore;
+  Timer? _checkpointTimer;
+  Future<void> _checkpointWork = Future<void>.value();
+  RecordingDraft? _recoverableDraft;
+  RecordingDraft? get recoverableDraft => _recoverableDraft;
+  int _rejectedFrames = 0;
+  int get rejectedFrames => _rejectedFrames;
+  bool _disposed = false;
+
+  Future<void> checkpoint() {
+    if (_draftStore == null || _startedAt == null || _frames.isEmpty) {
+      return _checkpointWork;
+    }
+    final draft = RecordingDraft(
+      startedAt: _startedAt!,
+      activeDuration: activeDuration,
+      isSimulated: _sensorSource.isSimulated,
+      frames: List.of(_frames),
+      context: Map.of(_recordingContext),
+    );
+    _checkpointWork = _checkpointWork
+        .then((_) => _draftStore.checkpoint(draft))
+        .catchError((Object error) {
+          _errorMessage = 'Recovery checkpoint failed. Keep the app open and save your recording.';
+          if (!_disposed) notifyListeners();
+        });
+    return _checkpointWork;
+  }
+
+  Future<void> discardRecovery() async {
+    await _draftStore?.clear();
+    _recoverableDraft = null;
+    notifyListeners();
+  }
+
+  Future<WalkingSession?> saveRecovery() async {
+    final draft = _recoverableDraft;
+    if (draft == null || _phase != SessionPhase.idle) return null;
+    _phase = SessionPhase.saving;
+    notifyListeners();
+    try {
+      final metrics = await _analytics.calculateAsync(
+        frames: draft.frames,
+        activeDuration: draft.activeDuration,
+      );
+      final saved = await _repository.save(
+        WalkingSession(
+          id: null,
+          startedAt: draft.startedAt,
+          endedAt: draft.frames.isEmpty
+              ? draft.startedAt
+              : draft.frames.last.timestamp,
+          activeDuration: draft.activeDuration,
+          isSimulated: draft.isSimulated,
+          frames: draft.frames,
+          metrics: metrics.asInterrupted(),
+          context: draft.context,
+        ),
+      );
+      _lastCompletedSession = saved;
+      _history = [saved, ..._history];
+      _recoverableDraft = null;
+      try {
+        await _draftStore?.clear();
+      } catch (_) {
+        _errorMessage =
+            'Recovered session saved; cleanup will retry on next launch.';
+      }
+      return saved;
+    } catch (_) {
+      _errorMessage =
+          'Could not save recovered recording. Recovery remains available.';
+      return null;
+    } finally {
+      _phase = SessionPhase.idle;
+      notifyListeners();
+    }
+  }
 
   final SessionRepository _repository;
   final SensorDataSource _sensorSource;
@@ -85,6 +190,16 @@ class SessionController extends ChangeNotifier {
     try {
       await _repository.initialize();
       await refreshHistory();
+      _recoverableDraft = await _draftStore?.load();
+      if (_recoverableDraft != null &&
+          _history.any(
+            (s) =>
+                s.startedAt.millisecondsSinceEpoch ==
+                _recoverableDraft!.startedAt.millisecondsSinceEpoch,
+          )) {
+        await _draftStore?.clear();
+        _recoverableDraft = null;
+      }
     } catch (error) {
       _errorMessage = 'Unable to open local session storage: $error';
     } finally {
@@ -104,12 +219,13 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<bool> start() async {
-    if (_phase != SessionPhase.idle) {
+    if (_phase != SessionPhase.idle || _recoverableDraft != null) {
       return false;
     }
     _errorMessage = null;
     _frames.clear();
     _currentFrame = null;
+    _rejectedFrames = 0;
     _framesReceived = 0;
     _framesAccepted = 0;
     _framesPersisted = 0;
@@ -122,11 +238,16 @@ class SessionController extends ChangeNotifier {
         _onFrame,
         onError: (Object error, StackTrace stackTrace) {
           _errorMessage = 'Sensor stream error: $error';
+          unawaited(pause());
           notifyListeners();
         },
       );
-      await _sensorSource.start();
       _phase = SessionPhase.recording;
+      await _sensorSource.start();
+      _checkpointTimer = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => checkpoint(),
+      );
       notifyListeners();
       return true;
     } catch (error) {
@@ -146,8 +267,13 @@ class SessionController extends ChangeNotifier {
     }
     _activeStopwatch.stop();
     _completedActiveDuration = _activeStopwatch.elapsed;
-    await _sensorSource.pause();
     _phase = SessionPhase.paused;
+    try {
+      await _sensorSource.pause();
+    } catch (_) {
+      _errorMessage = 'Source could not acknowledge pause. Incoming frames will not be recorded.';
+    }
+    await checkpoint();
     _flushUiNotification();
     notifyListeners();
   }
@@ -156,9 +282,16 @@ class SessionController extends ChangeNotifier {
     if (_phase != SessionPhase.paused) {
       return;
     }
-    await _sensorSource.resume();
-    _activeStopwatch.start();
     _phase = SessionPhase.recording;
+    _activeStopwatch.start();
+    try {
+      await _sensorSource.resume();
+    } catch (_) {
+      _activeStopwatch.stop();
+      _phase = SessionPhase.paused;
+      _errorMessage =
+          'Could not resume the source. Save the recording or retry.';
+    }
     _flushUiNotification();
     notifyListeners();
   }
@@ -170,6 +303,8 @@ class SessionController extends ChangeNotifier {
     _activeStopwatch.stop();
     _completedActiveDuration = _activeStopwatch.elapsed;
     _phase = SessionPhase.saving;
+    _checkpointTimer?.cancel();
+    await checkpoint();
     _flushUiNotification();
     notifyListeners();
 
@@ -179,26 +314,29 @@ class SessionController extends ChangeNotifier {
       _frameSubscription = null;
       final endedAt = DateTime.now();
       final startedAt = _startedAt ?? endedAt;
-      final metrics = await _analytics.calculateAsync(
+      final calculated = await _analytics.calculateAsync(
         frames: _frames,
         activeDuration: _completedActiveDuration,
       );
+      final metrics = _rejectedFrames == 0
+          ? calculated
+          : calculated.withQualityIssue(GaitQualityIssue.invalidSensorValues);
 
       // Build pipeline diagnostics across Stages A - F
       final source = _sensorSource;
       final simSource = source is SimulatedSensorDataSource ? source : null;
       final activeMs = _completedActiveDuration.inMilliseconds;
       final scheduledTicks = activeMs > 0 ? (activeMs ~/ 20) : 0;
-      final callbacksExecuted = simSource != null &&
-              simSource.callbacksExecuted >= _framesAccepted
+      final callbacksExecuted =
+          simSource != null && simSource.callbacksExecuted >= _framesAccepted
           ? simSource.callbacksExecuted
           : _framesAccepted;
-      final framesGenerated = simSource != null &&
-              simSource.framesGenerated >= _framesAccepted
+      final framesGenerated =
+          simSource != null && simSource.framesGenerated >= _framesAccepted
           ? simSource.framesGenerated
           : _framesAccepted;
-      final framesEmitted = simSource != null &&
-              simSource.framesEmitted >= _framesAccepted
+      final framesEmitted =
+          simSource != null && simSource.framesEmitted >= _framesAccepted
           ? simSource.framesEmitted
           : _framesAccepted;
 
@@ -209,13 +347,13 @@ class SessionController extends ChangeNotifier {
 
       final firstToLastSpanMs = _frames.length >= 2
           ? _frames.last.timestamp
-              .difference(_frames.first.timestamp)
-              .inMilliseconds
+                .difference(_frames.first.timestamp)
+                .inMilliseconds
           : null;
       final firstToLastSpanFrequencyHz =
           firstToLastSpanMs != null && firstToLastSpanMs > 0
-              ? ((_frames.length - 1) * 1000.0) / firstToLastSpanMs
-              : null;
+          ? ((_frames.length - 1) * 1000.0) / firstToLastSpanMs
+          : null;
 
       final diagnostics = SessionPipelineDiagnostics(
         targetFrequencyHz: 50.0,
@@ -246,17 +384,32 @@ class SessionController extends ChangeNotifier {
           frames: List<SensorFrame>.unmodifiable(_frames),
           metrics: metrics,
           diagnostics: diagnostics,
+          context: Map.unmodifiable(_recordingContext),
         ),
       );
       _framesPersisted = saved.frames.length;
       _lastCompletedSession = saved;
       _history = <WalkingSession>[saved, ..._history];
       _phase = SessionPhase.idle;
+      try {
+        await _draftStore?.clear();
+      } catch (_) {
+        _errorMessage =
+            'Session saved. Recovery cleanup will retry on next launch.';
+      }
       notifyListeners();
       return saved;
     } catch (error) {
       _phase = SessionPhase.idle;
-      _errorMessage = 'Unable to save this session: $error';
+      _recoverableDraft = RecordingDraft(
+        startedAt: _startedAt!,
+        activeDuration: activeDuration,
+        isSimulated: _sensorSource.isSimulated,
+        frames: List.of(_frames),
+        context: Map.of(_recordingContext),
+      );
+      _errorMessage =
+          'Unable to save this session: $error. Retry from the recovery card.';
       notifyListeners();
       return null;
     }
@@ -309,6 +462,17 @@ class SessionController extends ChangeNotifier {
 
     if (_phase != SessionPhase.recording) return;
 
+    if (frame.isSimulated != _sensorSource.isSimulated ||
+        frame.loads.any((v) => !v.isFinite || v < 0 || v > 100) ||
+        (_frames.isNotEmpty &&
+            (frame.sequence <= _frames.last.sequence ||
+                !frame.timestamp.isAfter(_frames.last.timestamp)))) {
+      _rejectedFrames++;
+      _errorMessage =
+          'Invalid or out-of-order sensor frames were rejected ($_rejectedFrames).';
+      _scheduleUiNotification();
+      return;
+    }
     // Stage E: Frame is accepted into the active recording buffer
     final stamped = frame.receivedAt == null
         ? frame.withReceivedAt(DateTime.now())
@@ -364,6 +528,9 @@ class SessionController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _checkpointTimer?.cancel();
+    _checkpointWork.then((_) => _draftStore?.close());
     _flushUiNotification();
     _frameSubscription?.cancel();
     _sensorSource.dispose();

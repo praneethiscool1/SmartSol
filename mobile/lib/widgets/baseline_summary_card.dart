@@ -24,7 +24,10 @@ class BaselineSummaryCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     // Filter prior sessions excluding current session
-    final priorSessions = history.where((s) => s.id != session.id);
+    final priorSessions = const PersonalBaselineService().priorSessionsFor(
+      session,
+      history,
+    );
 
     const baselineService = PersonalBaselineService();
     final baseline = baselineService.build(
@@ -41,7 +44,9 @@ class BaselineSummaryCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -191,7 +196,7 @@ class BaselineSummaryCard extends StatelessWidget {
     final baselineMean = baselineMetric?.mean ?? 0.0;
     final pctDiff = comparison.percentDifference;
     final zScore = comparison.standardDeviationsFromBaseline;
-    final isDeviation = comparison.isPersistentDeviationCandidate;
+    final isDeviation = comparison.isUnusualComparedWithBaseline;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -8,6 +8,31 @@ import '../models/walking_session.dart';
 class PersonalBaselineService {
   const PersonalBaselineService();
 
+  static bool contextsMatch(WalkingSession a, WalkingSession b) => [
+    'scenario',
+    'task',
+    'footwear',
+    'surface',
+  ].every((key) => a.context[key] == b.context[key]);
+
+  /// Only completed, non-overlapping recordings preceding the selected session.
+  Iterable<WalkingSession> priorSessionsFor(
+    WalkingSession session,
+    Iterable<WalkingSession> history,
+  ) => history.where(
+    (candidate) =>
+        !identical(candidate, session) &&
+        [
+          'scenario',
+          'task',
+          'footwear',
+          'surface',
+        ].every((key) => candidate.context[key] == session.context[key]) &&
+        (session.id == null || candidate.id != session.id) &&
+        candidate.startedAt.isBefore(session.startedAt) &&
+        !candidate.endedAt.isAfter(session.startedAt),
+  );
+
   PersonalBaseline build(
     Iterable<WalkingSession> sessions, {
     required bool isSimulated,
@@ -29,9 +54,7 @@ class PersonalBaselineService {
           )
           .toList(),
       'Midfoot load index': eligible
-          .map(
-            (session) => session.metrics.regionalLoadIndices['Midfoot'] ?? 0,
-          )
+          .map((session) => session.metrics.regionalLoadIndices['Midfoot'] ?? 0)
           .toList(),
       'Forefoot load index': eligible
           .map(
@@ -65,7 +88,10 @@ class PersonalBaselineService {
     String metricName,
     Iterable<WalkingSession> priorSessions,
   ) {
-    final baseline = build(priorSessions, isSimulated: session.isSimulated);
+    final baseline = build(
+      priorSessionsFor(session, priorSessions),
+      isSimulated: session.isSimulated,
+    );
     return compareValueWithBaseline(
       _extractMetricValue(session, metricName),
       metricName,
@@ -80,7 +106,9 @@ class PersonalBaselineService {
   ) {
     if (value == null || !baseline.isEstablished) return null;
     final metric = baseline.metrics[metricName];
-    if (metric == null || metric.sessionCount == 0) return null;
+    if (metric == null || metric.sessionCount < baseline.requiredSessionCount) {
+      return null;
+    }
     final difference = metric.mean == 0
         ? null
         : (value - metric.mean) / metric.mean * 100;

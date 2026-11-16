@@ -232,7 +232,7 @@ class _HistoricalOverviewCard extends StatelessWidget {
 
     final avgLoad = sessions.isNotEmpty
         ? sessions.map((s) => s.metrics.meanLoad).reduce((a, b) => a + b) /
-            sessions.length
+              sessions.length
         : 0.0;
 
     final isSim = sessions.isEmpty || sessions.last.isSimulated;
@@ -290,7 +290,10 @@ class _HistoricalOverviewCard extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: baseline.isEstablished
                         ? colorScheme.primaryContainer

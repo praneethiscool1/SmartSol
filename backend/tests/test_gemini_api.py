@@ -125,6 +125,18 @@ def test_gemini_safe_payload_excludes_raw_frames_and_identifiers() -> None:
     payload = service._safe_payload(session, analysis)
     assert "zone_peak_load_indices" in payload
     assert payload["zone_peak_load_indices"]["heel_medial"] == 70
+    assert "demo_pressure_scale" in payload
+    assert "zone_peak_demo_kpa" in payload
+    assert "zone_average_demo_kpa" in payload
+
+    # Verify zone_peak_demo_kpa equals 4 * maximum_load_index
+    for zone_summary in session.zone_summaries:
+        z_name = zone_summary.zone
+        expected_peak_kpa = round(zone_summary.maximum_load_index * 4.0, 1)
+        expected_avg_kpa = round(zone_summary.average_load_index * 4.0, 1)
+        assert payload["zone_peak_demo_kpa"][z_name] == expected_peak_kpa
+        assert payload["zone_average_demo_kpa"][z_name] == expected_avg_kpa
+
     serialized = json.dumps(payload)
     assert "raw_frame" not in serialized
     assert "device_id" not in serialized
@@ -152,3 +164,22 @@ def test_gemini_rate_limiting_concurrent_threads() -> None:
     assert success_count == 5
     assert rate_limited_count == 5
 
+
+
+def test_provider_cannot_override_simulated_provenance(monkeypatch: pytest.MonkeyPatch) -> None:
+    draft = _draft()
+    draft["is_demo"] = False
+    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(draft)))
+    response = _request("POST", "/api/v1/ai/explain-session", json=_body())
+    assert response.status_code == 200
+    assert response.json()["is_demo"] is True
+
+
+def test_prompt_gemini_kpa_contract() -> None:
+    prompt = GeminiService._prompt({})
+    assert "Never convert indices to kPa" not in prompt
+    assert "zone_peak_demo_kpa" in prompt
+    assert "zone_average_demo_kpa" in prompt
+    assert "simulated demo kPa" in prompt
+    assert "call any value high, low, safe or unsafe" in prompt
+    assert "100-120 spm" in prompt

@@ -69,30 +69,47 @@ void main() {
       expect(csv, contains('# Total Frames: 0'));
     });
 
-    test('generates valid, formatted JSON with all metrics and gait analysis', () {
+    test(
+      'generates valid, formatted JSON with all metrics and gait analysis',
+      () {
+        final session = simulatedSession();
+        const service = SessionExportService();
+        final jsonString = service.buildJson(session);
+
+        final decoded = jsonDecode(jsonString) as Map<String, dynamic>;
+        expect(decoded.containsKey('export_metadata'), isTrue);
+        expect(decoded['export_metadata']['format'], contains('SmartSol'));
+        expect(
+          decoded['export_metadata']['disclaimer'],
+          contains('SIMULATED DEMONSTRATION DATA'),
+        );
+
+        final sessionData = decoded['session'] as Map<String, dynamic>;
+        expect(sessionData['is_simulated'], isTrue);
+        expect(sessionData['target_frequency_hz'], 50.0);
+        expect(sessionData['observed_frequency_hz'], 10.0);
+        expect(
+          sessionData['metrics']['sample_count'],
+          session.metrics.sampleCount,
+        );
+        expect(sessionData['metrics']['regional_load_indices'], isNotNull);
+        expect(sessionData['gait_analysis']['quality_issues'], isNotNull);
+        expect(sessionData['frames'], hasLength(session.frames.length));
+      },
+    );
+
+    test('stored SensorFrame loads and export values are not multiplied and keep units: normalized_load_index', () {
       final session = simulatedSession();
       const service = SessionExportService();
       final jsonString = service.buildJson(session);
-
       final decoded = jsonDecode(jsonString) as Map<String, dynamic>;
-      expect(decoded.containsKey('export_metadata'), isTrue);
-      expect(decoded['export_metadata']['format'], contains('SmartSol'));
-      expect(
-        decoded['export_metadata']['disclaimer'],
-        contains('SIMULATED DEMONSTRATION DATA'),
-      );
 
-      final sessionData = decoded['session'] as Map<String, dynamic>;
-      expect(sessionData['is_simulated'], isTrue);
-      expect(sessionData['target_frequency_hz'], 50.0);
-      expect(sessionData['observed_frequency_hz'], 10.0);
-      expect(
-        sessionData['metrics']['sample_count'],
-        session.metrics.sampleCount,
-      );
-      expect(sessionData['metrics']['regional_load_indices'], isNotNull);
-      expect(sessionData['gait_analysis']['quality_issues'], isNotNull);
-      expect(sessionData['frames'], hasLength(session.frames.length));
+      expect(decoded['export_metadata']['units'], 'normalized_load_index');
+      expect(decoded['export_metadata']['demo_display_scale'], contains('demo-scale-v1'));
+
+      final firstFrame = (decoded['session']['frames'] as List<dynamic>).first as Map<String, dynamic>;
+      final frameLoads = (firstFrame['loads'] as List<dynamic>).map((e) => (e as num).toDouble()).toList();
+      expect(frameLoads, equals(session.frames.first.loads));
     });
 
     test('includes baseline comparison in JSON when provided', () {
@@ -120,7 +137,10 @@ void main() {
 
       expect(sessionData.containsKey('baseline_comparison'), isTrue);
       expect(sessionData['baseline_comparison']['percent_difference'], 12.5);
-      expect(sessionData['baseline_comparison']['metric_name'], 'Mean load index');
+      expect(
+        sessionData['baseline_comparison']['metric_name'],
+        'Mean load index',
+      );
     });
   });
 
@@ -132,13 +152,13 @@ void main() {
       final channel = const MethodChannel('test_share_channel');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
-        invokedMethod = methodCall.method;
-        invokedArguments = methodCall.arguments;
-        if (methodCall.method == 'getExportDirectory') {
-          return Directory.systemTemp.path;
-        }
-        return true;
-      });
+            invokedMethod = methodCall.method;
+            invokedArguments = methodCall.arguments;
+            if (methodCall.method == 'getExportDirectory') {
+              return Directory.systemTemp.path;
+            }
+            return true;
+          });
 
       final service = SessionExportService(channel: channel);
       final session = simulatedSession();
@@ -147,7 +167,10 @@ void main() {
       expect(invokedMethod, 'shareFile');
       expect(invokedArguments, isA<Map>());
       expect(invokedArguments['mimeType'], 'text/csv');
-      expect(invokedArguments['title'], contains('Share CSV: SmartSol_Session_'));
+      expect(
+        invokedArguments['title'],
+        contains('Share CSV: SmartSol_Session_'),
+      );
     });
 
     test('triggers saveFileToDevice and handles saved status', () async {
@@ -157,19 +180,19 @@ void main() {
       final channel = const MethodChannel('test_save_channel');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
-        invokedMethod = methodCall.method;
-        invokedArguments = methodCall.arguments;
-        if (methodCall.method == 'getExportDirectory') {
-          return Directory.systemTemp.path;
-        }
-        if (methodCall.method == 'saveFileToDevice') {
-          return <String, dynamic>{
-            'status': 'saved',
-            'uri': 'content://com.android.providers.downloads/123',
-          };
-        }
-        return null;
-      });
+            invokedMethod = methodCall.method;
+            invokedArguments = methodCall.arguments;
+            if (methodCall.method == 'getExportDirectory') {
+              return Directory.systemTemp.path;
+            }
+            if (methodCall.method == 'saveFileToDevice') {
+              return <String, dynamic>{
+                'status': 'saved',
+                'uri': 'content://com.android.providers.downloads/123',
+              };
+            }
+            return null;
+          });
 
       final service = SessionExportService(channel: channel);
       final session = simulatedSession();
@@ -185,14 +208,14 @@ void main() {
       final channel = const MethodChannel('test_cancel_channel');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
-        if (methodCall.method == 'getExportDirectory') {
-          return Directory.systemTemp.path;
-        }
-        if (methodCall.method == 'saveFileToDevice') {
-          return <String, dynamic>{'status': 'cancelled'};
-        }
-        return null;
-      });
+            if (methodCall.method == 'getExportDirectory') {
+              return Directory.systemTemp.path;
+            }
+            if (methodCall.method == 'saveFileToDevice') {
+              return <String, dynamic>{'status': 'cancelled'};
+            }
+            return null;
+          });
 
       final service = SessionExportService(channel: channel);
       final session = simulatedSession();
@@ -206,17 +229,17 @@ void main() {
       final channel = const MethodChannel('test_fail_channel');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
-        if (methodCall.method == 'getExportDirectory') {
-          return Directory.systemTemp.path;
-        }
-        if (methodCall.method == 'saveFileToDevice') {
-          throw PlatformException(
-            code: 'WRITE_ERROR',
-            message: 'Disk full or permission denied',
-          );
-        }
-        return null;
-      });
+            if (methodCall.method == 'getExportDirectory') {
+              return Directory.systemTemp.path;
+            }
+            if (methodCall.method == 'saveFileToDevice') {
+              throw PlatformException(
+                code: 'WRITE_ERROR',
+                message: 'Disk full or permission denied',
+              );
+            }
+            return null;
+          });
 
       final service = SessionExportService(channel: channel);
       final session = simulatedSession();
@@ -260,17 +283,17 @@ void main() {
       const channel = MethodChannel('com.smartsol.smartsol_mobile/share');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
-        if (methodCall.method == 'getExportDirectory') {
-          return Directory.systemTemp.path;
-        }
-        if (methodCall.method == 'shareFile') {
-          return true;
-        }
-        if (methodCall.method == 'saveFileToDevice') {
-          return <String, dynamic>{'status': 'saved'};
-        }
-        return null;
-      });
+            if (methodCall.method == 'getExportDirectory') {
+              return Directory.systemTemp.path;
+            }
+            if (methodCall.method == 'shareFile') {
+              return true;
+            }
+            if (methodCall.method == 'saveFileToDevice') {
+              return <String, dynamic>{'status': 'saved'};
+            }
+            return null;
+          });
 
       expect(find.text('Export data'), findsOneWidget);
       await tester.tap(find.text('Export data'));
@@ -310,12 +333,10 @@ class _NoopGateway implements BackendGateway {
   @override
   Future<BackendAnalysisResponse> analyzeSession(
     BackendSessionAnalysisRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 
   @override
   Future<BackendGeminiExplanation> explainSessionWithGemini(
     BackendGeminiExplanationRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 }

@@ -125,10 +125,10 @@ class _MockSensorDataSource implements SensorDataSource {
 class _MockBackendGateway implements BackendGateway {
   @override
   Future<BackendHealth> checkHealth() async => const BackendHealth(
-        status: 'ok',
-        service: 'smartsol-backend',
-        mode: 'offline',
-      );
+    status: 'ok',
+    service: 'smartsol-backend',
+    mode: 'offline',
+  );
 
   @override
   Future<BackendModelStatus> fetchModelStatus() async =>
@@ -143,8 +143,7 @@ class _MockBackendGateway implements BackendGateway {
   @override
   Future<BackendAnalysisResponse> analyzeSession(
     BackendSessionAnalysisRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 
   @override
   Future<BackendGeminiStatus> fetchGeminiStatus() async =>
@@ -158,6 +157,5 @@ class _MockBackendGateway implements BackendGateway {
   @override
   Future<BackendGeminiExplanation> explainSessionWithGemini(
     BackendGeminiExplanationRequest request,
-  ) async =>
-      throw UnimplementedError();
+  ) async => throw UnimplementedError();
 }

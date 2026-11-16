@@ -24,6 +24,19 @@ extension SensorZoneDetails on SensorZone {
     SensorZone.toes2_4 => 'Toes 2–4',
   };
 
+  /// Everyday wording for patient-facing screens. Use [label] (anatomical)
+  /// only in technical details.
+  String get plainLabel => switch (this) {
+    SensorZone.heelMedial => 'Heel (inner side)',
+    SensorZone.heelLateral => 'Heel (outer side)',
+    SensorZone.midfootLateral => 'Outer middle of foot',
+    SensorZone.mth1 => 'Ball of foot (big-toe side)',
+    SensorZone.mth2_3 => 'Ball of foot (middle)',
+    SensorZone.mth5 => 'Ball of foot (outer side)',
+    SensorZone.bigToe => 'Big toe',
+    SensorZone.toes2_4 => 'Other toes',
+  };
+
   String get shortLabel => switch (this) {
     SensorZone.heelMedial => 'Heel M',
     SensorZone.heelLateral => 'Heel L',

@@ -15,7 +15,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('DEMO / SIMULATED DATA — NOT REAL SENSOR MEASUREMENTS'),
+      find.text('Demo — simulated pressure, not real sensor measurements'),
       findsOneWidget,
     );
     expect(find.text('Simulator connected'), findsOneWidget);

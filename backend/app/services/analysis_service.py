@@ -13,6 +13,9 @@ class SessionAnalysisService:
             request.gait_metrics is not None
             and request.gait_metrics.detected_cycle_count >= 3
             and request.session_duration_seconds >= 5
+            and not any(any(term in flag.casefold() for term in (
+                "invalid", "out of order", "interrupted", "gaps in", "measurement limit", "too few", "too short"
+            )) for flag in request.data_quality_flags)
         )
         if request.data_source == "simulated":
             status = "demonstration_only"

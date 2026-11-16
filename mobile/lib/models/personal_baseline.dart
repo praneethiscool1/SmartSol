@@ -49,8 +49,11 @@ class BaselineComparison {
   final double? percentDifference;
   final double? standardDeviationsFromBaseline;
 
-  bool get isPersistentDeviationCandidate =>
+  bool get isUnusualComparedWithBaseline =>
       baseline.isEstablished &&
       standardDeviationsFromBaseline != null &&
       standardDeviationsFromBaseline!.abs() >= 2;
+
+  /// Retained for the v1 contract. Persistence requires longitudinal evidence.
+  bool get isPersistentDeviationCandidate => false;
 }

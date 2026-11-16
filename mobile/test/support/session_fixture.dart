@@ -3,9 +3,9 @@ import 'package:smartsol_mobile/models/walking_session.dart';
 import 'package:smartsol_mobile/services/analytics_service.dart';
 import 'package:smartsol_mobile/services/simulated_sensor_data_source.dart';
 
-WalkingSession simulatedSession({int frameCount = 85}) {
+WalkingSession simulatedSession({int frameCount = 85, int daysAgo = 0}) {
   final source = SimulatedSensorDataSource();
-  final startedAt = DateTime(2026, 11, 1, 10);
+  final startedAt = DateTime(2026, 11, 1, 10).subtract(Duration(days: daysAgo));
   final frames = List<SensorFrame>.generate(frameCount, (index) {
     final sample = source.frameAt(
       Duration(milliseconds: index * 100),

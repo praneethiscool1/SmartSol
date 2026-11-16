@@ -5,6 +5,7 @@ import '../controllers/theme_controller.dart';
 import '../models/backend_models.dart';
 import '../services/backend_gateway.dart';
 import '../theme/app_theme.dart';
+import 'readiness_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -108,9 +109,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final semantic = context.semanticColors;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings & Device Status'),
-      ),
+      appBar: AppBar(title: const Text('Settings & Device Status')),
       body: AnimatedBuilder(
         animation: Listenable.merge([
           widget.themeController,
@@ -131,10 +130,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
             children: <Widget>[
               // SECTION 1: APPEARANCE
-              _SectionHeader(
-                icon: Icons.palette_outlined,
-                title: 'Appearance',
-              ),
+              _SectionHeader(icon: Icons.palette_outlined, title: 'Appearance'),
               const SizedBox(height: 10),
               Card(
                 child: Padding(
@@ -179,9 +175,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               label: Text('Dark'),
                             ),
                           ],
-                          selected: <ThemeMode>{widget.themeController.themeMode},
+                          selected: <ThemeMode>{
+                            widget.themeController.themeMode,
+                          },
                           onSelectionChanged: (newSelection) {
-                            widget.themeController.setThemeMode(newSelection.first);
+                            widget.themeController.setThemeMode(
+                              newSelection.first,
+                            );
                           },
                         ),
                       ),
@@ -208,7 +208,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Container(
                             padding: const EdgeInsets.all(6),
                             decoration: BoxDecoration(
-                              color: semantic.successColor.withValues(alpha: 0.15),
+                              color: semantic.successColor.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Icon(
@@ -328,13 +330,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             _backendHealth != null
                                 ? Icons.cloud_done_outlined
                                 : (_backendError != null
-                                    ? Icons.cloud_off_outlined
-                                    : Icons.cloud_sync_outlined),
+                                      ? Icons.cloud_off_outlined
+                                      : Icons.cloud_sync_outlined),
                             color: _backendHealth != null
                                 ? semantic.successColor
                                 : (_backendError != null
-                                    ? colorScheme.error
-                                    : colorScheme.primary),
+                                      ? colorScheme.error
+                                      : colorScheme.primary),
                             size: 20,
                           ),
                           const SizedBox(width: 10),
@@ -346,8 +348,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   _backendHealth != null
                                       ? 'FastAPI backend connected'
                                       : (_backendError != null
-                                          ? 'Backend offline'
-                                          : 'Checking backend...'),
+                                            ? 'Backend offline'
+                                            : 'Checking backend...'),
                                   style: theme.textTheme.titleSmall?.copyWith(
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -356,8 +358,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   _backendHealth != null
                                       ? 'Service: ${_backendHealth!.service} (${_backendHealth!.mode})'
                                       : (_backendError != null
-                                          ? 'Local server at 127.0.0.1:8000 unreachable'
-                                          : 'Probing connection'),
+                                            ? 'Local server at 127.0.0.1:8000 unreachable'
+                                            : 'Probing connection'),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
                                   ),
@@ -405,8 +407,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 Text(
                                   _geminiStatus != null
                                       ? (_geminiStatus!.configured
-                                          ? 'Configured (${_geminiStatus!.model})'
-                                          : 'Not configured on backend')
+                                            ? 'Configured (${_geminiStatus!.model})'
+                                            : 'Not configured on backend')
                                       : 'Status pending',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colorScheme.onSurfaceVariant,
@@ -488,11 +490,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onPressed: sessionCount > 0
                               ? _confirmClearStorage
                               : null,
-                          icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+                          icon: const Icon(
+                            Icons.delete_sweep_outlined,
+                            size: 20,
+                          ),
                           label: const Text('Clear all session data'),
                         ),
                       ),
                     ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // SECTION 4b: DEMO AND TECHNICAL TOOLS
+              _SectionHeader(
+                icon: Icons.science_outlined,
+                title: 'Demo and technical tools',
+              ),
+              const SizedBox(height: 10),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.science_outlined),
+                  title: const Text('Readiness and demo lab'),
+                  subtitle: const Text(
+                    'Packet checks, fault simulation and decoder tests for the teacher demo and hardware preparation. Not needed for normal walking recordings.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ReadinessScreen(),
+                    ),
                   ),
                 ),
               ),
@@ -508,7 +536,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    'SmartSol is an experimental engineering platform. Simulated pressure readings are shown in approximate kPa (full scale = 400 kPa) and are not calibrated physical sensor measurements. The application is intended solely for research, demonstration, and algorithm development and does not diagnose, treat, or prevent any medical condition.',
+                    'SmartSol is an experimental engineering platform. Simulated pressure readings are shown in approximate kPa (demo scale: 100 index points = 400 kPa) and are not calibrated physical sensor measurements. The application is intended solely for research, demonstration, and algorithm development and does not diagnose, treat, or prevent any medical condition.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                       height: 1.4,

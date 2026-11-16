@@ -155,10 +155,9 @@ class SimulatedSensorDataSource implements SensorDataSource {
   int _framesEmitted = 0;
 
   Duration get sampleInterval => _sampleInterval;
-  double get targetFrequencyHz =>
-      _sampleInterval.inMilliseconds > 0
-          ? 1000.0 / _sampleInterval.inMilliseconds
-          : 0.0;
+  double get targetFrequencyHz => _sampleInterval.inMilliseconds > 0
+      ? 1000.0 / _sampleInterval.inMilliseconds
+      : 0.0;
 
   /// Total scheduled sampling periods elapsed during active streaming:
   /// (activeDurationMs ~/ sampleIntervalMs).
@@ -372,9 +371,8 @@ class SimulatedSensorDataSource implements SensorDataSource {
         : 0.0;
 
     // Each zone peaks at its own moment of stance. Amplitudes are load-index
-    // points (x4 = kPa) taken from healthy-gait literature: heel ~250-270,
-    // lateral midfoot ~105, MTH2-3 ~335, MTH1 ~220, MTH5 ~170, hallux ~295,
-    // lesser toes ~120 kPa.
+    // points chosen for demonstration only; they are not calibrated pressure
+    // measurements or reference values for healthy walking.
     double zone(double center, double width, double amplitude, int index) {
       final distance = s - center;
       final peak =

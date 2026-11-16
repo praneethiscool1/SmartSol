@@ -30,4 +30,23 @@ void main() {
       ]),
     );
   });
+
+  test('plainLabel exists and is non-empty for all 8 zones', () {
+    for (final zone in SensorZone.values) {
+      expect(zone.plainLabel, isNotEmpty);
+    }
+    expect(
+      SensorZone.values.map((zone) => zone.plainLabel),
+      orderedEquals(<String>[
+        'Heel (inner side)',
+        'Heel (outer side)',
+        'Outer middle of foot',
+        'Ball of foot (inner)',
+        'Ball of foot (middle)',
+        'Ball of foot (outer)',
+        'Big toe',
+        'Other toes',
+      ]),
+    );
+  });
 }

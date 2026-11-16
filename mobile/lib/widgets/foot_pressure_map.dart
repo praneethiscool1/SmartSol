@@ -10,14 +10,14 @@ import '../theme/app_theme.dart';
 import '../utils/pressure_units.dart';
 
 /// Renders the eight-zone foot map: an anatomical sole outline (with toes), a
-/// smooth blended pressure heat-map clipped to the foot, a kPa value in each
+/// smooth blended pressure heat-map clipped to the foot, a load index in each
 /// zone, and an optional Centre-of-Load (CoL) trajectory overlay.
 ///
 /// The foot is drawn as seen from underneath a **left** foot: the big toe and
 /// the medial (inner) side are on the right, the little toe and the lateral
 /// (outer) side are on the left, the heel is at the bottom.
 ///
-/// Input values are the internal 0–100 load index; they are shown in kPa via
+/// Input values are the internal 0–100 load index; they are shown in idx via
 /// `pressure_units.dart`.
 class FootPressureMap extends StatelessWidget {
   const FootPressureMap({
@@ -50,12 +50,13 @@ class FootPressureMap extends StatelessWidget {
   /// Whether to render the heat-map.
   final bool showHeatmap;
 
-  /// Whether to print the kPa value inside each zone.
+  /// Whether to print the idx value inside each zone.
   final bool showValues;
 
   @override
   Widget build(BuildContext context) {
-    final values = loads ??
+    final values =
+        loads ??
         frame?.loads ??
         List<double>.filled(SensorZone.values.length, 0);
     final semantic = context.semanticColors;
@@ -64,7 +65,7 @@ class FootPressureMap extends StatelessWidget {
     return Semantics(
       label: showTrajectory
           ? 'Foot silhouette with Estimated Centre of Load trajectory overlay'
-          : 'Eight-zone plantar pressure map in kilopascals',
+          : 'Eight-zone foot loading map in normalized indices',
       child: AspectRatio(
         aspectRatio: 0.67,
         child: CustomPaint(
@@ -171,11 +172,13 @@ class _FootPressurePainter extends CustomPainter {
         if (value <= 0.005) continue;
 
         final centre = Offset(width * placement.x, height * placement.y);
-        final radius = math.max(width * placement.width, height * placement.height) *
+        final radius =
+            math.max(width * placement.width, height * placement.height) *
             (0.78 + 0.35 * value);
         final colour = _loadColor(value);
-        final alpha =
-            ((0.30 + 0.62 * math.sqrt(value)) * strength).clamp(0.0, 1.0).toDouble();
+        final alpha = ((0.30 + 0.62 * math.sqrt(value)) * strength)
+            .clamp(0.0, 1.0)
+            .toDouble();
         final rect = Rect.fromCircle(center: centre, radius: radius);
         canvas.drawCircle(
           centre,
@@ -204,7 +207,7 @@ class _FootPressurePainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // 4. kPa value in each zone.
+    // 4. idx value in each zone.
     if (showHeatmap && showValues) {
       for (var index = 0; index < _kZones.length; index++) {
         final placement = _kZones[index];
@@ -212,9 +215,7 @@ class _FootPressurePainter extends CustomPainter {
         final safe = raw.isFinite ? raw : 0.0;
         final clamped = safe.clamp(0.0, 100.0).toDouble();
         final value = clamped / 100;
-        final text = indexToKpa(clamped) < 2
-            ? '–'
-            : formatPressureValue(clamped);
+        final text = clamped < 2 ? '–' : formatPressureValue(clamped);
         final onWarm = value > 0.62;
         final painter = TextPainter(
           text: TextSpan(
@@ -244,9 +245,7 @@ class _FootPressurePainter extends CustomPainter {
     }
 
     // 5. Centre-of-Load Trajectory Overlay
-    if (showTrajectory &&
-        colTrajectory != null &&
-        colTrajectory!.isNotEmpty) {
+    if (showTrajectory && colTrajectory != null && colTrajectory!.isNotEmpty) {
       canvas.save();
       canvas.clipPath(foot);
 
@@ -337,8 +336,10 @@ class _FootPressurePainter extends CustomPainter {
     if (instantaneousCol != null) {
       canvas.save();
       canvas.clipPath(foot);
-      final instCenter =
-          Offset(width * instantaneousCol!.x, height * instantaneousCol!.y);
+      final instCenter = Offset(
+        width * instantaneousCol!.x,
+        height * instantaneousCol!.y,
+      );
       canvas.drawCircle(
         instCenter,
         9.0,
@@ -399,11 +400,11 @@ Color pressureColor(double value) {
   final v = value.isFinite ? value.clamp(0.0, 1.0).toDouble() : 0.0;
   const stops = <double>[0.0, 0.25, 0.50, 0.75, 1.0];
   const colours = <Color>[
-    Color(0xFF2A7DE1), // blue    ~0 kPa
-    Color(0xFF18B49C), // teal    ~100 kPa
-    Color(0xFFF4D35E), // yellow  ~200 kPa
-    Color(0xFFF08A3C), // orange  ~300 kPa
-    Color(0xFFE5453A), // red     ~400 kPa
+    Color(0xFF2A7DE1), // blue    ~0 idx
+    Color(0xFF18B49C), // teal    ~25 idx
+    Color(0xFFF4D35E), // yellow  ~50 idx
+    Color(0xFFF08A3C), // orange  ~75 idx
+    Color(0xFFE5453A), // red     ~100 idx
   ];
   for (var i = 0; i < stops.length - 1; i++) {
     if (v <= stops[i + 1]) {

@@ -2,21 +2,21 @@ import 'package:flutter/material.dart';
 
 import 'foot_pressure_map.dart' show pressureColor;
 
-/// Colour scale for the foot map, labelled in kilopascals (kPa).
+/// Colour scale for the foot map, labelled in simulated demo kPa (0–400).
 class PressureLegend extends StatelessWidget {
   const PressureLegend({super.key});
 
   @override
   Widget build(BuildContext context) {
     final labelStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontSize: 11,
-        );
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      fontSize: 11,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          'Pressure (kPa)',
+          'Pressure (kPa, demo scale)',
           style: Theme.of(context).textTheme.labelLarge,
         ),
         const SizedBox(height: 6),
@@ -39,7 +39,7 @@ class PressureLegend extends StatelessWidget {
             Text('100', style: labelStyle),
             Text('200', style: labelStyle),
             Text('300', style: labelStyle),
-            Text('400+ kPa', style: labelStyle),
+            Text('400', style: labelStyle),
           ],
         ),
       ],

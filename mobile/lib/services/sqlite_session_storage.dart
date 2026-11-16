@@ -24,7 +24,7 @@ class SqliteSessionStorage implements SessionStorage {
     final databasesPath = await getDatabasesPath();
     _database = await openDatabase(
       path.join(databasesPath, 'smartsol.db'),
-      version: 3,
+      version: 4,
       onCreate: (database, version) async {
         await database.execute('''
           CREATE TABLE sessions (
@@ -42,6 +42,7 @@ class SqliteSessionStorage implements SessionStorage {
             regional_json TEXT NOT NULL,
             quality_json TEXT NOT NULL,
             gait_json TEXT NOT NULL,
+            context_json TEXT NOT NULL DEFAULT '{}',
             diagnostics_json TEXT NOT NULL DEFAULT '{}'
           )
         ''');
@@ -60,6 +61,11 @@ class SqliteSessionStorage implements SessionStorage {
         );
       },
       onUpgrade: (database, oldVersion, newVersion) async {
+        if (oldVersion < 4) {
+          await database.execute(
+            "ALTER TABLE sessions ADD COLUMN context_json TEXT NOT NULL DEFAULT '{}'",
+          );
+        }
         if (oldVersion < 2) {
           await database.execute(
             "ALTER TABLE sessions ADD COLUMN gait_json TEXT NOT NULL DEFAULT '{}'",
@@ -93,6 +99,7 @@ class SqliteSessionStorage implements SessionStorage {
       'regional_json': jsonEncode(metrics.regionalLoadIndices),
       'quality_json': jsonEncode(metrics.qualityFlags),
       'gait_json': jsonEncode(metrics.gaitAnalysis.toJson()),
+      'context_json': jsonEncode(session.context),
       'diagnostics_json': jsonEncode(session.effectiveDiagnostics.toJson()),
     };
 
@@ -182,6 +189,7 @@ class SqliteSessionStorage implements SessionStorage {
       frames: frames,
       metrics: summary.metrics,
       diagnostics: summary.diagnostics,
+      context: summary.context,
     );
   }
 
@@ -245,6 +253,9 @@ class SqliteSessionStorage implements SessionStorage {
       frames: const <SensorFrame>[],
       metrics: metrics,
       diagnostics: diag,
+      context: Map<String, String>.from(
+        jsonDecode(row['context_json'] as String? ?? '{}') as Map,
+      ),
     );
   }
 

@@ -105,3 +105,18 @@ def test_zone_summary_numerical_tolerance() -> None:
             maximum_load_index=50.0,
         )
 
+
+
+def test_physical_quality_failure_does_not_claim_sufficient_pattern_data():
+    payload = _payload(source="physical_sensor")
+    payload["data_quality_flags"] = ["Recovered interrupted recording; excluded from personal baselines."]
+    response = _request("POST", "/api/v1/analyze-session", json=payload)
+    assert response.status_code == 200
+    assert response.json()["assessment_status"] == "insufficient_data"
+
+
+def test_unknown_region_is_rejected():
+    payload = _payload()
+    payload["regional_load_indices"]["invented_region"] = 10
+    response = _request("POST", "/api/v1/analyze-session", json=payload)
+    assert response.status_code == 422

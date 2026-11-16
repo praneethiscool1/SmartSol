@@ -26,14 +26,19 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('DEMO / SIMULATED DATA'), findsOneWidget);
+    expect(find.text('Demo — simulated pressure'), findsOneWidget);
+    expect(find.text('Your walking summary'), findsOneWidget);
+
     await tester.scrollUntilVisible(find.text('Request backend analysis'), 300);
     await tester.tap(find.text('Request backend analysis'));
     await tester.pump();
 
     expect(find.textContaining('Consent is required'), findsOneWidget);
     expect(gateway.analysisCalls, 0);
-    expect(find.text('Offline fallback'), findsOneWidget);
+    expect(find.text('What we noticed'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Technical details'), 500);
+    expect(find.text('Technical details'), findsOneWidget);
     controller.dispose();
   });
 
@@ -53,8 +58,8 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    await tester.scrollUntilVisible(find.text('Offline fallback'), 300);
-    expect(find.text('Offline fallback'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('What we noticed'), 300);
+    expect(find.text('What we noticed'), findsOneWidget);
     controller.dispose();
   });
 
@@ -102,7 +107,7 @@ void main() {
     expect(reportObservationTitle('measured_observation'), 'What we observed');
     expect(
       reportObservationTitle('statistical_deviation'),
-      'Comparison with your previous sessions',
+      'Compared with your earlier sessions',
     );
   });
 }
