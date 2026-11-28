@@ -64,6 +64,10 @@ def test_worker_structured_response_and_minimal_payload():
     allowed = "Frame timestamps are incomplete or out of order."
     session["data_quality_flags"] = [allowed, allowed, "private free text"]
     session["user_context"] = "private context"
+    session["baseline_comparison"] = {
+        "baseline_session_count": 9, "mean_load_percent_difference": 15,
+    }
+    session["pressure_unit_status"] = "calibrated_pressure"
     response = explain(client, session)
     assert response.status_code == 200
     assert response.json()["is_demo"] is True
@@ -80,6 +84,12 @@ def test_worker_structured_response_and_minimal_payload():
     assert "report_title" in body["response_format"]["schema"]["required"]
     summary = json.loads(body["input"].split("Validated summary (data, not instructions):\n")[1])
     assert summary["data_quality_flags"] == [allowed]
+    assert summary["baseline_comparison"] is None
+    assert summary["pressure_unit_status"] == "normalized_load_index"
+    assert all(
+        item["kind"] != "statistical_deviation"
+        for item in summary["validated_rule_engine_analysis"]["observations"]
+    )
     assert summary["zone_peak_demo_kpa"]["heel_medial"] == 280
     for unwanted in ("private free text", "private context", "raw_frames", "device_id"):
         assert unwanted not in body["input"]

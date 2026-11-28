@@ -52,11 +52,16 @@ async def validation_error(_request: Request, exc: RequestValidationError) -> JS
     return JSONResponse(status_code=422, content={"detail": detail})
 
 
-def create_app(provider: ExplanationProvider | AsyncExplanationProvider | None = None) -> FastAPI:
+def create_app(
+    provider: ExplanationProvider | AsyncExplanationProvider | None = None,
+    *,
+    expose_docs: bool = True,
+) -> FastAPI:
     app = FastAPI(
         title="SmartSol Analysis API",
         version="0.1.0",
         description="Consent-gated, non-clinical session-summary analysis for SmartSol.",
+        openapi_url="/openapi.json" if expose_docs else None,
     )
     app.state.explanation_provider = (
         DisabledExplanationProvider() if provider is None else provider

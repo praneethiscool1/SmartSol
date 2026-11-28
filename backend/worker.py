@@ -12,7 +12,7 @@ from app.services.gemini_worker import WorkerGeminiProvider
 from app.services.worker_protection import InvalidRequestBody, WorkerProtection, read_bounded_body
 from app.services.worker_quota import SCHEMA, reserve_in_storage, reserve_quota
 
-app = create_app()
+app = create_app(expose_docs=False)
 
 
 async def worker_provider(request: Request):

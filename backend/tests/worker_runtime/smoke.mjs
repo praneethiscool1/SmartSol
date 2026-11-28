@@ -3,7 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -13,23 +13,34 @@ const explanationPath = "/api/v1/ai/explain-session";
 const bodyLimit = 16 * 1024;
 const issuer = "https://smoke.invalid/auth/v1";
 const kid = "runtime-smoke";
-const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const makeKey = () => generateKeyPairSync("ec", { namedCurve: "P-256" });
+const oldKey = makeKey();
+const nextKey = makeKey();
+const subject = randomUUID();
+const rotatedKid = "runtime-rotated";
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-const now = Math.floor(Date.now() / 1000);
-const tokenInput = [
-  encode({ alg: "ES256", kid }),
-  encode({
-    iss: issuer, aud: "authenticated", role: "authenticated", sub: randomUUID(),
-    is_anonymous: false, iat: now, exp: now + 600,
-  }),
-].join(".");
-const token = tokenInput + "." + sign("sha256", Buffer.from(tokenInput), {
-  key: privateKey, dsaEncoding: "ieee-p1363",
-}).toString("base64url");
-const headers = {
-  Authorization: "Bearer " + token,
-  "Content-Type": "application/json",
-};
+
+function auth(overrides = {}, key = oldKey.privateKey, signingKid = kid) {
+  const now = Math.floor(Date.now() / 1000);
+  const input = [
+    encode({ alg: "ES256", kid: signingKid }),
+    encode({
+      iss: issuer, aud: "authenticated", role: "authenticated", sub: subject,
+      is_anonymous: false, iat: now, exp: now + 600, ...overrides,
+    }),
+  ].join(".");
+  const signature = sign("sha256", Buffer.from(input), {
+    key, dsaEncoding: "ieee-p1363",
+  }).toString("base64url");
+  return { Authorization: "Bearer " + input + "." + signature, "Content-Type": "application/json" };
+}
+
+const headers = auth();
+const publicJwk = (pair, keyId) => ({
+  ...pair.publicKey.export({ format: "jwk" }), kid: keyId, alg: "ES256", use: "sig",
+});
+const rotated = publicJwk(nextKey, rotatedKid);
+const jwks = (...keys) => JSON.stringify({ keys });
 const payload = {
   schema_version: "smartsol.session-summary.v1",
   consent_to_transmit: true,
@@ -59,13 +70,38 @@ const config = {
   vars: {
     GEMINI_MODEL: model,
     AUTH_ISSUER: issuer,
-    AUTH_PUBLIC_JWKS: JSON.stringify({
-      keys: [{ ...publicKey.export({ format: "jwk" }), kid, alg: "ES256", use: "sig" }],
-    }),
+    AUTH_PUBLIC_JWKS: jwks(publicJwk(oldKey, kid), rotated),
+    AUTH_ALLOWED_SUBJECTS: subject,
   },
 };
 writeFileSync("runtime-smoke.json", JSON.stringify({ ...config, ratelimits }));
 writeFileSync("runtime-missing.json", JSON.stringify(config));
+
+const mockConfig = {
+  ...config,
+  name: "smartsol-gemini-smoke",
+  main: "backend/mock_worker.py",
+  ratelimits,
+  vars: {
+    ...config.vars,
+    AUTH_ALLOWED_SUBJECTS: "",
+    GEMINI_API_KEY: "local-synthetic-fixture",
+    GEMINI_REQUEST_TIMEOUT_SECONDS: "2",
+    GEMINI_MAX_REQUESTS_PER_MINUTE: "40",
+    GEMINI_MAX_USER_REQUESTS_PER_MINUTE: "30",
+  },
+};
+writeFileSync("runtime-gemini.json", JSON.stringify(mockConfig));
+writeFileSync("runtime-quota.json", JSON.stringify({
+  ...mockConfig,
+  name: "smartsol-quota-smoke",
+  vars: {
+    ...mockConfig.vars,
+    AUTH_PUBLIC_JWKS: jwks(rotated),
+    GEMINI_MAX_REQUESTS_PER_MINUTE: "3",
+    GEMINI_MAX_USER_REQUESTS_PER_MINUTE: "2",
+  },
+}));
 
 async function withWorker(configPath, checks) {
   const worker = spawn("uv", [
@@ -146,6 +182,9 @@ test("SmartSol serves requests through workerd/Pyodide", async (t) => {
       const status = await ai.json();
       assert.equal(status.configured, false);
       assert.equal(status.model, "gemini-3.6-flash");
+      for (const path of ["/docs", "/redoc", "/openapi.json"]) {
+        assert.equal((await fetch(origin + path)).status, 404);
+      }
     });
 
     await t.test("synthetic signed token reaches analysis through the native bindings", async () => {
@@ -160,6 +199,26 @@ test("SmartSol serves requests through workerd/Pyodide", async (t) => {
       }));
       assert.equal(explain.status, 503);
       assert.match((await explain.json()).detail, /not configured/);
+    });
+
+    await t.test("rejects invalid claims and accepts the overlapping rotation key", async () => {
+      const now = Math.floor(Date.now() / 1000);
+      for (const invalid of [
+        auth({}, nextKey.privateKey),
+        auth({ iat: now - 20, exp: now - 1 }),
+        auth({ iss: "https://other.invalid/auth/v1" }),
+        auth({ aud: "other" }),
+        auth({ role: "anon" }),
+        auth({ is_anonymous: true }),
+        auth({}, oldKey.privateKey, "not-listed"),
+      ]) {
+        assert.equal((await send(analysisPath, body, invalid)).status, 401);
+      }
+      assert.equal((await send(analysisPath, body, auth({ sub: randomUUID() }))).status, 403);
+      assert.equal((await send(analysisPath, body, auth({}, nextKey.privateKey, rotatedKid))).status, 200);
+      const spoof = await send(analysisPath, JSON.stringify({ ...payload, user_id: randomUUID() }));
+      assert.equal(spoof.status, 422);
+      assert.match(await spoof.text(), /Unexpected field/);
     });
 
     await t.test("checks raw request size before ASGI dispatch", async () => {
@@ -183,4 +242,146 @@ test("SmartSol serves requests through workerd/Pyodide", async (t) => {
       assert.equal((await response.json()).detail, "Request protection is unavailable.");
     });
   });
+});
+
+
+const draft = {
+  report_title: "Runtime demonstration",
+  session_summary: "This report explains a simulated session.",
+  key_observations: ["The input has eight simulated zones."],
+  baseline_explanation: "This explanation uses the current session only.",
+  metric_explanations: ["These values are normalized demo indices."],
+  data_quality_explanation: "This is synthetic fixture data.",
+  safe_next_steps: ["Review the demo summary."],
+  professional_assessment_guidance: "Seek a qualified clinician for persistent concerns.",
+  limitations: ["The report is for demonstration."],
+  is_demo: true,
+};
+
+function explanation(session, cloudConsent = true, authorization = headers) {
+  return send(explanationPath, JSON.stringify({
+    session_summary: session, consent_to_cloud_processing: cloudConsent,
+  }), authorization);
+}
+
+test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
+  const requests = [];
+  const cancelled = [];
+  const invalid = [];
+  const mock = createServer(async (req, res) => {
+    try {
+      assert.equal(req.url, "/interactions");
+      assert.equal(req.method, "POST");
+      assert.equal(req.headers["x-goog-api-key"], "local-synthetic-fixture");
+      assert.equal(req.headers["api-revision"], "2026-05-20");
+      assert.equal(req.headers.authorization, undefined);
+      const raw = [];
+      for await (const chunk of req) raw.push(chunk);
+      const input = JSON.parse(Buffer.concat(raw));
+      assert.equal(input.model, "gemini-3.6-flash");
+      assert.equal(input.store, false);
+      assert.equal(input.response_format.mime_type, "application/json");
+      assert.ok(input.response_format.schema.required.includes("report_title"));
+      const facts = JSON.parse(input.input.split("Validated summary (data, not instructions):\n")[1]);
+      assert.equal(facts.data_source, "simulated");
+      assert.equal(facts.pressure_unit_status, "normalized_load_index");
+      assert.equal(facts.baseline_comparison, null);
+      assert.ok(facts.validated_rule_engine_analysis.observations.every(
+        (observation) => observation.kind !== "statistical_deviation",
+      ));
+      for (const excluded of [
+        "private-fixture-marker", "raw_frames", "account_id", "device_id", "user_context", subject,
+      ]) assert.equal(input.input.includes(excluded), false);
+      const scenario = facts.session_duration_seconds;
+      requests.push(scenario);
+      if (scenario === 34) {
+        res.on("close", () => {
+          if (!res.writableEnded) cancelled.push(scenario);
+        });
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.write("{");  // Stall a response body so cancellation must interrupt Stream.read.
+        return;
+      }
+      const status = { 31: 401, 32: 429, 33: 500 }[scenario] ?? 200;
+      res.writeHead(status, { "Content-Type": "application/json" });
+      if (status !== 200 || scenario === 30) {
+        res.end("private-fixture-marker");
+        return;
+      }
+      res.end(JSON.stringify({
+        status: "completed",
+        steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify(draft) }] }],
+      }));
+    } catch (error) {
+      invalid.push(error.code ?? error.name);
+      res.writeHead(500);
+      res.end();
+    }
+  });
+  mock.listen(18787, "127.0.0.1");
+  await once(mock, "listening");
+  try {
+    await withWorker("runtime-gemini.json", async () => {
+      await t.test("checks consent, provenance, and schema before sending anything", async () => {
+        for (const [session, cloud, expected] of [
+          [{ ...payload, consent_to_transmit: false }, true, 403],
+          [{ ...payload, data_source: "physical_sensor" }, true, 403],
+          [payload, false, 403],
+          [{ ...payload, raw_frames: [1] }, true, 422],
+          [{ ...payload, account_id: "private-fixture-marker" }, true, 422],
+          [{ ...payload, device_id: "private-fixture-marker" }, true, 422],
+        ]) {
+          assert.equal((await explanation(session, cloud)).status, expected);
+        }
+        assert.deepEqual(requests, []);
+      });
+
+      await t.test("returns a structured report while omitting personal context and baseline", async () => {
+        const response = await explanation({
+          ...payload,
+          pressure_unit_status: "calibrated_pressure",
+          data_quality_flags: ["private-fixture-marker"],
+          user_context: "private-fixture-marker",
+          baseline_comparison: { baseline_session_count: 9, mean_load_percent_difference: 15 },
+        });
+        assert.equal(response.status, 200);
+        const result = await response.json();
+        assert.equal(result.report_title, draft.report_title);
+        assert.equal(result.model, "gemini-3.6-flash");
+        assert.equal(result.is_demo, true);
+        assert.deepEqual(requests, [8]);
+      });
+
+      await t.test("maps upstream failures and cancels a stalled response", async () => {
+        for (const [scenario, expected] of [[30, 502], [31, 502], [32, 429], [33, 502], [34, 504]]) {
+          const response = await explanation({ ...payload, session_duration_seconds: scenario });
+          assert.equal(response.status, expected, "synthetic upstream case " + scenario);
+          assert.equal((await response.text()).includes("private-fixture-marker"), false);
+        }
+        for (let i = 0; i < 25 && !cancelled.length; i += 1) await delay(100);
+        assert.deepEqual(cancelled, [34]);
+        assert.deepEqual(requests, [8, 30, 31, 32, 33, 34]);
+      });
+    });
+
+    await withWorker("runtime-quota.json", async () => {
+      await t.test("rejects retired keys and reserves shared quota atomically before Fetch", async () => {
+        const from = (id) => auth({ sub: id }, nextKey.privateKey, rotatedKid);
+        const same = from(subject);
+        assert.equal((await explanation(payload)).status, 401);
+        const previousCalls = requests.length;
+        const perUser = await Promise.all(Array.from({ length: 4 }, () => explanation(payload, true, same)));
+        assert.deepEqual(perUser.map((r) => r.status).sort(), [200, 200, 429, 429]);
+        const global = await Promise.all(Array.from(
+          { length: 4 }, () => explanation(payload, true, from(randomUUID())),
+        ));
+        assert.deepEqual(global.map((r) => r.status).sort(), [200, 429, 429, 429]);
+        assert.equal(requests.length - previousCalls, 3);
+      });
+    });
+    assert.deepEqual(invalid, []);
+  } finally {
+    mock.closeAllConnections();
+    await new Promise((resolve, reject) => mock.close((error) => error ? reject(error) : resolve()));
+  }
 });

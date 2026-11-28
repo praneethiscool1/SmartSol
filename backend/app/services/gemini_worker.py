@@ -74,7 +74,7 @@ async def fetch_interaction(url, headers, body, timeout):
                         return status, bytes(data)
                     if len(data) + chunk.value.byteLength > MAX_RESPONSE_BYTES:
                         raise GeminiProviderError("Gemini response exceeded the size limit.")
-                    data.extend(chunk.value.to_py())
+                    data.extend(chunk.value.to_bytes())
             finally:
                 reader.releaseLock()
     finally:
@@ -120,8 +120,15 @@ class WorkerGeminiProvider:
         ))
         summary = request
         sanitized_analysis = analysis
-        if flags != request.data_quality_flags:
-            summary = request.model_copy(update={"data_quality_flags": flags})
+        if (flags != request.data_quality_flags or request.baseline_comparison is not None
+                or request.pressure_unit_status != "normalized_load_index"):
+            # The hosted provider receives only this demo session. Keep personal
+            # reference aggregates in the deterministic report and local history.
+            summary = request.model_copy(update={
+                "data_quality_flags": flags,
+                "baseline_comparison": None,
+                "pressure_unit_status": "normalized_load_index",
+            })
             sanitized_analysis = SessionAnalysisService().analyze(summary)
         body = json.dumps({
             "model": self._model,

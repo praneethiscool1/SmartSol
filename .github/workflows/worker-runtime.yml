@@ -2,6 +2,8 @@ name: SmartSol Worker runtime
 
 on:
   workflow_dispatch:
+  push:
+    branches: [smartsol-final-delivery]
   pull_request:
     paths:
       - ".github/workflows/worker-runtime.yml"
@@ -57,4 +59,5 @@ jobs:
           uv python install 3.14
           uv sync --locked --python 3.14
           uv run --locked pywrangler deploy --dry-run --outdir "$scratch/bundle"
+          cp "$GITHUB_WORKSPACE/backend/tests/worker_runtime/mock_worker.py" "$scratch/backend/"
           node --test smoke.mjs

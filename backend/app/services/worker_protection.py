@@ -93,6 +93,9 @@ class WorkerProtection:
                     token, getattr(env, "AUTH_ISSUER", None), getattr(env, "AUTH_PUBLIC_JWKS", None)
                 )
                 if subject:
+                    allowed = getattr(env, "AUTH_ALLOWED_SUBJECTS", None)
+                    if allowed and subject not in {entry.strip() for entry in allowed.split(",")}:
+                        return await reject(403, "This account does not have SmartSol staging access.")
                     scope["smartsol_subject"] = subject
                     return await self._bounded_request(scope, receive, send, reject)
         return await reject(401, "Valid sign-in required.", {"WWW-Authenticate": "Bearer"})
