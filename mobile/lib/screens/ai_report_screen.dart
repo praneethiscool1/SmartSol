@@ -135,7 +135,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
       if (!mounted) return;
       setState(() {
         _requestMessage = error.statusCode == 502
-            ? 'Gemini received the request but could not produce a valid explanation. Your local SmartSol analysis remains available. Please try again.'
+            ? 'Gemini could not provide an explanation right now. Your local SmartSol analysis remains available. Please try again later.'
             : (error.statusCode == 504
                   ? 'Gemini request timed out upstream. Your local SmartSol analysis remains available. Please try again.'
                   : 'Gemini explanation is unavailable: ${error.message} Your local SmartSol analysis remains available.');

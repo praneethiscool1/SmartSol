@@ -99,6 +99,50 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('a Gemini gateway error keeps the local report available', (
+    tester,
+  ) async {
+    final controller = _controller();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AiReportScreen(
+          controller: controller,
+          session: simulatedSession(),
+          backend: _GeminiReadyGateway(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Send this summary for local backend analysis'),
+      250,
+    );
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.scrollUntilVisible(
+      find.text('Allow a Gemini cloud explanation for this demo'),
+      250,
+    );
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.scrollUntilVisible(
+      find.text('Generate Gemini explanation'),
+      250,
+    );
+    await tester.tap(find.text('Generate Gemini explanation'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Gemini could not provide an explanation'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('could not produce a valid explanation'),
+      findsNothing,
+    );
+    await tester.scrollUntilVisible(find.text('What we noticed'), 250);
+    expect(find.text('What we noticed'), findsOneWidget);
+    controller.dispose();
+  });
+
   testWidgets('hosted reports require two separate consent choices', (
     tester,
   ) async {
@@ -182,7 +226,7 @@ class _FakeGateway implements BackendGateway {
     BackendSessionAnalysisRequest request,
   ) async {
     analysisCalls++;
-    throw UnimplementedError();
+    throw const BackendResponseException('Unavailable', statusCode: 502);
   }
 
   @override
@@ -244,6 +288,6 @@ class _GeminiReadyGateway extends _FakeGateway {
     BackendGeminiExplanationRequest request,
   ) async {
     geminiCalls++;
-    throw UnimplementedError();
+    throw const BackendResponseException('Unavailable', statusCode: 502);
   }
 }
