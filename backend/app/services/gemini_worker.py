@@ -51,35 +51,44 @@ def response_schema():
 async def fetch_interaction(url, headers, body, timeout):
     # Import the native bridge only when making an outbound request.
     from js import AbortController, Object, fetch
-    from pyodide.ffi import to_js
+    from pyodide.ffi import JsException, to_js
 
     controller = AbortController.new()
+    reader = None
+    deadline = asyncio.timeout(timeout)
     options = to_js(
         {"method": "POST", "headers": headers, "body": body,
          "redirect": "manual", "signal": controller.signal},
         dict_converter=Object.fromEntries,
     )
     try:
-        async with asyncio.timeout(timeout):
+        async with deadline:
             response = await fetch(url, options)
             status = int(response.status)
             if status != 200 or response.body is None:
                 return status, b""
             reader = response.body.getReader()
             data = bytearray()
-            try:
-                while True:
-                    chunk = await reader.read()
-                    if chunk.done:
-                        return status, bytes(data)
-                    if len(data) + chunk.value.byteLength > MAX_RESPONSE_BYTES:
-                        raise GeminiProviderError("Gemini response exceeded the size limit.")
-                    data.extend(chunk.value.to_bytes())
-            finally:
-                reader.releaseLock()
+            while True:
+                chunk = await reader.read()
+                if chunk.done:
+                    return status, bytes(data)
+                if len(data) + chunk.value.byteLength > MAX_RESPONSE_BYTES:
+                    raise GeminiProviderError("Gemini response exceeded the size limit.")
+                data.extend(chunk.value.to_bytes())
+    except Exception:
+        if deadline.expired():
+            raise TimeoutError("Gemini request timed out.") from None
+        raise
     finally:
-        # Also cancels unconsumed bodies and in-flight Fetch after a timeout.
+        # Abort pending native reads before releasing the lock. Cleanup must
+        # not replace the timeout or the original upstream failure.
         controller.abort()
+        if reader is not None:
+            try:
+                reader.releaseLock()
+            except JsException:
+                pass
 
 
 class WorkerGeminiProvider:

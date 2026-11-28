@@ -61,3 +61,14 @@ jobs:
           uv run --locked pywrangler deploy --dry-run --outdir "$scratch/bundle"
           cp "$GITHUB_WORKSPACE/backend/tests/worker_runtime/mock_worker.py" "$scratch/backend/"
           node --test smoke.mjs
+          tar --exclude='.synced' --exclude='__pycache__' -czf "$RUNNER_TEMP/smartsol-worker-vendor.tar.gz" python_modules
+
+      - name: Save verified Worker dependencies for local Wrangler deployment
+        if: github.ref == 'refs/heads/smartsol-final-delivery'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smartsol-worker-vendor-${{ github.sha }}
+          path: ${{ runner.temp }}/smartsol-worker-vendor.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
