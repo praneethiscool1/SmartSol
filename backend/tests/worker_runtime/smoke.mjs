@@ -59,9 +59,9 @@ const body = JSON.stringify(payload);
 
 const production = JSON.parse(execFileSync("uv", [
   "run", "--locked", "python", "-c",
-  "import json, tomllib; c=tomllib.load(open('wrangler.toml','rb')); print(json.dumps({k:c[k] for k in ('main','compatibility_date','compatibility_flags','ratelimits','durable_objects','migrations')} | {'model':c['vars']['GEMINI_MODEL']}))",
+  "import json, tomllib; c=tomllib.load(open('wrangler.toml','rb')); print(json.dumps({k:c[k] for k in ('main','compatibility_date','compatibility_flags','ratelimits','durable_objects','migrations')} | {'model':c['vars']['GEMINI_MODEL'],'thinkingLevel':c['vars']['GEMINI_THINKING_LEVEL']}))",
 ], { encoding: "utf8" }));
-const { model, ratelimits, ...runtimeConfig } = production;
+const { model, thinkingLevel, ratelimits, ...runtimeConfig } = production;
 const config = {
   ...runtimeConfig,
   name: "smartsol-runtime-smoke",
@@ -69,6 +69,7 @@ const config = {
   preview_urls: false,
   vars: {
     GEMINI_MODEL: model,
+    GEMINI_THINKING_LEVEL: thinkingLevel,
     AUTH_ISSUER: issuer,
     AUTH_PUBLIC_JWKS: jwks(publicJwk(oldKey, kid), rotated),
     AUTH_ALLOWED_SUBJECTS: subject,
@@ -279,6 +280,7 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
       for await (const chunk of req) raw.push(chunk);
       const input = JSON.parse(Buffer.concat(raw));
       assert.equal(input.model, "gemini-3.6-flash");
+      assert.equal(input.generation_config.thinking_level, "minimal");
       assert.equal(input.store, false);
       assert.equal(input.response_format.mime_type, "application/json");
       assert.ok(input.response_format.schema.required.includes("report_title"));

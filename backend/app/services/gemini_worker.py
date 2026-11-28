@@ -58,6 +58,11 @@ QUALITY_FLAGS = frozenset({
 })
 
 
+class GeminiFetchTimeout(TimeoutError):
+    def __init__(self, status):
+        self.status = status
+
+
 def classify_upstream_error(data):
     if not data or len(data) > MAX_ERROR_BYTES:
         return "unknown", "unknown"
@@ -91,6 +96,7 @@ async def fetch_interaction(url, headers, body, timeout):
 
     controller = AbortController.new()
     reader = None
+    status = None
     deadline = asyncio.timeout(timeout)
     options = to_js(
         {"method": "POST", "headers": headers, "body": body,
@@ -117,7 +123,9 @@ async def fetch_interaction(url, headers, body, timeout):
                 data.extend(chunk.value.to_bytes())
     except Exception:
         if deadline.expired():
-            raise TimeoutError("Gemini request timed out.") from None
+            if status is not None and status != 200:
+                return status, b""
+            raise GeminiFetchTimeout(status) from None
         raise
     finally:
         # Abort pending native reads before releasing the lock. Cleanup must
@@ -208,8 +216,13 @@ class WorkerGeminiProvider:
                 "accept": "application/json",
                 "Api-Revision": "2026-05-20",
             }, body, timeout)
-        except TimeoutError:
-            LOGGER.warning("SmartSol Gemini quota=reserved outcome=timeout")
+        except TimeoutError as error:
+            received_status = error.status if isinstance(error, GeminiFetchTimeout) else None
+            LOGGER.warning(
+                "SmartSol Gemini quota=reserved outcome=timeout stage=%s upstream_http=%s",
+                "response_body" if received_status is not None else "response_headers",
+                received_status if received_status is not None else "unknown",
+            )
             raise GeminiTimeoutError("Gemini request timed out.") from None
         except Exception:
             LOGGER.warning("SmartSol Gemini quota=reserved outcome=fetch_failure")
@@ -236,6 +249,7 @@ class WorkerGeminiProvider:
         except (ValueError, TypeError, KeyError, RecursionError):
             LOGGER.warning("SmartSol Gemini quota=reserved upstream_http=200 invalid=%s", stage)
             raise GeminiProviderError("Gemini returned an invalid explanation.") from None
+        LOGGER.info("SmartSol Gemini quota=reserved upstream_http=200 outcome=validated")
         return GeminiExplanationResponse(
             **{**draft.model_dump(), "is_demo": True},
             model=self._model,

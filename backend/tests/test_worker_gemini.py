@@ -8,6 +8,7 @@ from backend.app.factory import create_app
 from backend.app.services.gemini_errors import GeminiRateLimitError
 from backend.app.services.gemini_worker import (
     INTERACTIONS_URL,
+    GeminiFetchTimeout,
     MAX_RESPONSE_BYTES,
     WorkerGeminiProvider,
 )
@@ -43,6 +44,7 @@ def setup(outcome, key="synthetic-key", limit="5"):
 
     env = SimpleNamespace(GEMINI_API_KEY=key, GEMINI_MODEL="configured-model",
                           GEMINI_REQUEST_TIMEOUT_SECONDS="10",
+                          GEMINI_THINKING_LEVEL="minimal",
                           GEMINI_MAX_REQUESTS_PER_MINUTE=limit)
     async def reserve():
         if len(calls) >= int(limit):
@@ -79,6 +81,7 @@ def test_worker_structured_response_and_minimal_payload():
     assert headers["Api-Revision"] == "2026-05-20"
     assert body["store"] is False
     assert body["stream"] is False
+    assert body["generation_config"]["thinking_level"] == "minimal"
     assert body["model"] == "configured-model"
     assert body["response_format"]["mime_type"] == "application/json"
     assert "report_title" in body["response_format"]["schema"]["required"]
@@ -142,7 +145,6 @@ def test_failed_quota_reservation_prevents_extra_fetch():
     assert len(calls) == 1
 
 
-
 def test_worker_logs_only_allowlisted_upstream_failure_metadata(caplog):
     data = json.dumps({"error": {
         "status": "INVALID_ARGUMENT",
@@ -165,3 +167,14 @@ def test_worker_records_validation_stage_without_logging_contents(caplog, data, 
     assert explain(client).status_code == 502
     assert f"quota=reserved upstream_http=200 invalid={stage}" in caplog.text
     assert "private draft value" not in caplog.text
+
+
+
+@pytest.mark.parametrize(("status", "diagnostic"), [
+    (None, "stage=response_headers upstream_http=unknown"),
+    (200, "stage=response_body upstream_http=200"),
+])
+def test_worker_distinguishes_timeout_before_and_after_response_headers(caplog, status, diagnostic):
+    client, _ = setup(GeminiFetchTimeout(status))
+    assert explain(client).status_code == 504
+    assert diagnostic in caplog.text
