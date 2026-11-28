@@ -269,12 +269,14 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
   const requests = [];
   const cancelled = [];
   const invalid = [];
+  const completedBeforeClose = [];
   const mock = createServer(async (req, res) => {
     try {
       assert.equal(req.url, "/v1/interactions");
       assert.equal(req.method, "POST");
       assert.equal(req.headers["x-goog-api-key"], "local-synthetic-fixture");
       assert.equal(req.headers["api-revision"], undefined);
+      assert.equal(req.headers.accept, "text/event-stream");
       assert.equal(req.headers.authorization, undefined);
       const raw = [];
       for await (const chunk of req) raw.push(chunk);
@@ -282,6 +284,7 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
       assert.equal(input.model, "gemini-3.6-flash");
       assert.equal(input.generation_config.thinking_level, "minimal");
       assert.equal(input.store, false);
+      assert.equal(input.stream, true);
       assert.equal(input.response_format.mime_type, "application/json");
       assert.ok(input.response_format.schema.required.includes("report_title"));
       const facts = JSON.parse(input.input.split("Validated summary (data, not instructions):\n")[1]);
@@ -300,20 +303,45 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
         res.on("close", () => {
           if (!res.writableEnded) cancelled.push(scenario);
         });
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.write("{");  // Stall a response body so cancellation must interrupt Stream.read.
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.write(": keepalive\n\n");  // Cancellation must interrupt the pending body read.
         return;
       }
       const status = { 31: 401, 32: 429, 33: 500 }[scenario] ?? 200;
-      res.writeHead(status, { "Content-Type": "application/json" });
-      if (status !== 200 || scenario === 30) {
+      if (status !== 200) {
+        res.writeHead(status, { "Content-Type": "application/json" });
         res.end("private-fixture-marker");
         return;
       }
-      res.end(JSON.stringify({
-        status: "completed",
-        steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify(draft) }] }],
-      }));
+      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
+      function event(event_type, fields) {
+        return "event: " + event_type + "\r\ndata: "
+          + JSON.stringify({ event_type, ...fields }) + "\r\n\r\n";
+      }
+      const text = JSON.stringify(draft);
+      const frames = event("step.start", { index: 0, step: { type: "model_output" } })
+        + event("step.delta", { index: 0, delta: { type: "text", text: text.slice(0, 25) } })
+        + event("step.delta", { index: 0, delta: { type: "text", text: text.slice(25) } })
+        + event("step.stop", { index: 0 });
+      if (scenario === 30) {
+        res.end(frames); // A valid draft without a terminal event must be rejected.
+        return;
+      }
+      if (scenario === 35) {
+        res.end(event("error", { error: { code: "rate_limit_error", message: "private-fixture-marker" } }));
+        return;
+      }
+      const terminal = event("interaction.completed", { interaction: { status: "completed" } });
+      if (scenario === 8) {
+        res.on("close", () => {
+          if (!res.writableEnded) completedBeforeClose.push(scenario);
+        });
+        res.write(frames.slice(0, 39));
+        await delay(12);
+        res.write(frames.slice(39) + terminal);
+        return; // Do not close: the Worker must stop after the terminal event.
+      }
+      res.end(frames + terminal);
     } catch (error) {
       invalid.push(error.code ?? error.name);
       res.writeHead(500);
@@ -352,17 +380,19 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
         assert.equal(result.model, "gemini-3.6-flash");
         assert.equal(result.is_demo, true);
         assert.deepEqual(requests, [8]);
+        for (let i = 0; i < 25 && !completedBeforeClose.length; i += 1) await delay(100);
+        assert.deepEqual(completedBeforeClose, [8]);
       });
 
       await t.test("maps upstream failures and cancels a stalled response", async () => {
-        for (const [scenario, expected] of [[30, 502], [31, 502], [32, 429], [33, 502], [34, 504]]) {
+        for (const [scenario, expected] of [[30, 502], [31, 502], [32, 429], [33, 502], [34, 504], [35, 429]]) {
           const response = await explanation({ ...payload, session_duration_seconds: scenario });
           assert.equal(response.status, expected, "synthetic upstream case " + scenario);
           assert.equal((await response.text()).includes("private-fixture-marker"), false);
         }
         for (let i = 0; i < 25 && !cancelled.length; i += 1) await delay(100);
         assert.deepEqual(cancelled, [34]);
-        assert.deepEqual(requests, [8, 30, 31, 32, 33, 34]);
+        assert.deepEqual(requests, [8, 30, 31, 32, 33, 34, 35]);
       });
     });
 

@@ -11,6 +11,11 @@ from backend.app.services.gemini_worker import (
     MAX_RESPONSE_BYTES,
     WorkerGeminiProvider,
 )
+from backend.app.services.gemini_stream import (
+    MAX_STREAM_BYTES,
+    GeminiReportStream,
+    InvalidGeminiStream,
+)
 from backend.tests.test_api import _payload
 from backend.tests.test_gemini_api import _draft
 
@@ -80,7 +85,8 @@ def test_worker_structured_response_and_minimal_payload():
     assert headers["x-goog-api-key"] == "synthetic-key"
     assert "api-revision" not in {name.lower() for name in headers}
     assert body["store"] is False
-    assert body["stream"] is False
+    assert body["stream"] is True
+    assert headers["accept"] == "text/event-stream"
     assert body["generation_config"]["thinking_level"] == "minimal"
     assert body["model"] == "configured-model"
     assert body["response_format"]["mime_type"] == "application/json"
@@ -178,3 +184,28 @@ def test_worker_distinguishes_timeout_before_and_after_response_headers(caplog, 
     client, _ = setup(GeminiFetchTimeout(status))
     assert explain(client).status_code == 504
     assert diagnostic in caplog.text
+
+
+
+def test_gemini_stream_waits_for_completion_and_handles_split_utf8():
+    def event(kind, **fields):
+        data = json.dumps({"event_type": kind, **fields}, ensure_ascii=False)
+        return ("data: " + data + "\r\n\r\n").encode()
+
+    draft = "Démo SmartSol"
+    stream = GeminiReportStream()
+    start = event("step.start", index=1, step={"type": "model_output"})
+    delta = event("step.delta", index=1, delta={"type": "text", "text": draft})
+    split = delta.index("é".encode()) + 1
+    assert stream.feed(start + delta[:split]) is None
+    assert stream.feed(delta[split:] + event("step.stop", index=1)) is None
+    assert stream.feed(event("interaction.completed", interaction={"status": "completed"})) == draft
+
+
+def test_gemini_stream_rejects_a_failed_terminal_event_or_oversize_body():
+    with pytest.raises(InvalidGeminiStream):
+        GeminiReportStream().feed(
+            b'data: {"event_type":"interaction.completed","interaction":{"status":"incomplete"}}\n\n'
+        )
+    with pytest.raises(InvalidGeminiStream):
+        GeminiReportStream().feed(b"x" * (MAX_STREAM_BYTES + 1))

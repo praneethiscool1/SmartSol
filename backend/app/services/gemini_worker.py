@@ -23,6 +23,13 @@ from .gemini_errors import (
     GeminiUnavailableError,
 )
 
+from .gemini_stream import (
+    MAX_STREAM_BYTES,
+    GeminiReportStream,
+    GeminiStreamProviderError,
+    InvalidGeminiStream,
+)
+
 INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1/interactions"
 MAX_REQUEST_BYTES = 16_384
 MAX_RESPONSE_BYTES = 65_536
@@ -111,11 +118,22 @@ async def fetch_interaction(url, headers, body, timeout):
                 return status, b""
             reader = response.body.getReader()
             data = bytearray()
+            mime_type = (response.headers.get("content-type") or "").split(";", 1)[0].strip()
+            stream = GeminiReportStream() if status == 200 and mime_type == "text/event-stream" else None
             limit = MAX_RESPONSE_BYTES if status == 200 else MAX_ERROR_BYTES
             while True:
                 chunk = await reader.read()
                 if chunk.done:
+                    if stream is not None:
+                        raise InvalidGeminiStream
                     return status, bytes(data)
+                if stream is not None:
+                    if chunk.value.byteLength > MAX_STREAM_BYTES:
+                        raise InvalidGeminiStream
+                    output = stream.feed(chunk.value.to_bytes())
+                    if output is not None:
+                        return status, output
+                    continue
                 if len(data) + chunk.value.byteLength > limit:
                     if status != 200:
                         return status, b""
@@ -190,7 +208,7 @@ class WorkerGeminiProvider:
             "model": self._model,
             "input": build_prompt(safe_payload(summary, sanitized_analysis)),
             "store": False,
-            "stream": False,
+            "stream": True,
             "generation_config": {
                 "max_output_tokens": tokens,
                 "temperature": 0.2,
@@ -213,7 +231,7 @@ class WorkerGeminiProvider:
             status, data = await self._fetch(INTERACTIONS_URL, {
                 "x-goog-api-key": self._key,
                 "content-type": "application/json",
-                "accept": "application/json",
+                "accept": "text/event-stream",
             }, body, timeout)
         except TimeoutError as error:
             received_status = error.status if isinstance(error, GeminiFetchTimeout) else None
@@ -223,6 +241,18 @@ class WorkerGeminiProvider:
                 received_status if received_status is not None else "unknown",
             )
             raise GeminiTimeoutError("Gemini request timed out.") from None
+        except GeminiStreamProviderError as error:
+            code, reason = classify_upstream_error(error.payload)
+            LOGGER.warning(
+                "SmartSol Gemini quota=reserved upstream_http=200 code=%s reason=%s",
+                code, reason,
+            )
+            if code in {"RESOURCE_EXHAUSTED", "rate_limit_error"}:
+                raise GeminiRateLimitError("Gemini quota or rate limit was reached.") from None
+            raise GeminiProviderError("Gemini request failed.") from None
+        except InvalidGeminiStream:
+            LOGGER.warning("SmartSol Gemini quota=reserved upstream_http=200 invalid=event_stream")
+            raise GeminiProviderError("Gemini returned an invalid explanation.") from None
         except Exception:
             LOGGER.warning("SmartSol Gemini quota=reserved outcome=fetch_failure")
             raise GeminiProviderError("Gemini request failed.") from None
@@ -238,11 +268,14 @@ class WorkerGeminiProvider:
             raise GeminiProviderError("Gemini request failed.")
         stage = "interaction_json"
         try:
-            if len(data) > MAX_RESPONSE_BYTES:
-                raise ValueError
-            interaction = json.loads(data)
-            stage = "output_envelope"
-            output = final_output_text(interaction)
+            if isinstance(data, str):
+                output = data
+            else:
+                if len(data) > MAX_RESPONSE_BYTES:
+                    raise ValueError
+                interaction = json.loads(data)
+                stage = "output_envelope"
+                output = final_output_text(interaction)
             stage = "draft_validation"
             draft = GeminiExplanationDraft.model_validate_json(_extract_json_text(output))
         except (ValueError, TypeError, KeyError, RecursionError):
