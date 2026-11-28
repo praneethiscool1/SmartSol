@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from backend.app.factory import create_app
 from backend.app.services.gemini_errors import GeminiRateLimitError
 from backend.app.services.gemini_worker import (
-    INTERACTIONS_URL,
     GeminiFetchTimeout,
     MAX_RESPONSE_BYTES,
     WorkerGeminiProvider,
@@ -76,9 +75,10 @@ def test_worker_structured_response_and_minimal_payload():
     assert response.json()["model"] == "configured-model"
     assert response.json()["schema_version"] == "smartsol.gemini-explanation.v1"
     url, headers, body, timeout = calls[0]
-    assert (url, timeout) == (INTERACTIONS_URL, 10)
+    assert url == "https://generativelanguage.googleapis.com/v1/interactions"
+    assert timeout == 10
     assert headers["x-goog-api-key"] == "synthetic-key"
-    assert headers["Api-Revision"] == "2026-05-20"
+    assert "api-revision" not in {name.lower() for name in headers}
     assert body["store"] is False
     assert body["stream"] is False
     assert body["generation_config"]["thinking_level"] == "minimal"

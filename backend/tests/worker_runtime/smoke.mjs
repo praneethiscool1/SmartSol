@@ -271,10 +271,10 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
   const invalid = [];
   const mock = createServer(async (req, res) => {
     try {
-      assert.equal(req.url, "/interactions");
+      assert.equal(req.url, "/v1/interactions");
       assert.equal(req.method, "POST");
       assert.equal(req.headers["x-goog-api-key"], "local-synthetic-fixture");
-      assert.equal(req.headers["api-revision"], "2026-05-20");
+      assert.equal(req.headers["api-revision"], undefined);
       assert.equal(req.headers.authorization, undefined);
       const raw = [];
       for await (const chunk of req) raw.push(chunk);

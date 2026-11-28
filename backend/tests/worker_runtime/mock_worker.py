@@ -10,9 +10,10 @@ from app.services.worker_quota import reserve_quota
 from worker import Default, GeminiQuota, app  # Re-export both runtime classes.
 
 
-async def fetch_mock(_url, headers, body, timeout):
-    # The runner hosts a synthetic upstream. No binding can change this address.
-    return await fetch_interaction("http://127.0.0.1:18787/interactions", headers, body, timeout)
+async def fetch_mock(url, headers, body, timeout):
+    # Match production's route and use only the runner's synthetic upstream.
+    assert url == "https://generativelanguage.googleapis.com/v1/interactions"
+    return await fetch_interaction("http://127.0.0.1:18787/v1/interactions", headers, body, timeout)
 
 
 async def mock_provider(request: Request):

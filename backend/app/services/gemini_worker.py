@@ -23,7 +23,7 @@ from .gemini_errors import (
     GeminiUnavailableError,
 )
 
-INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1/interactions"
 MAX_REQUEST_BYTES = 16_384
 MAX_RESPONSE_BYTES = 65_536
 MAX_ERROR_BYTES = 4096
@@ -214,7 +214,6 @@ class WorkerGeminiProvider:
                 "x-goog-api-key": self._key,
                 "content-type": "application/json",
                 "accept": "application/json",
-                "Api-Revision": "2026-05-20",
             }, body, timeout)
         except TimeoutError as error:
             received_status = error.status if isinstance(error, GeminiFetchTimeout) else None
