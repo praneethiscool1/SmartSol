@@ -1,0 +1,36 @@
+# SmartSol Stage 4A staging handoff
+
+The repository is configured for local verification. Keep `workers_dev = false`, `preview_urls = false` and no public route until restricted Stage 4B is approved. A hosted APK requires a real Supabase project and a reachable HTTPS staging hostname.
+
+## Supabase dashboard
+
+1. Create a dedicated staging project. In **Connect** or **Project Settings → API Keys**, copy its Project URL and **publishable** key. The Flutter build intentionally accepts the `sb_publishable_` key format. Keep secret and service-role keys on the server.
+2. Under **Authentication → Providers → Email**, enable email/password and keep email confirmation enabled. Disable anonymous sign-ins. For a restricted cohort, disable open sign-up in Auth settings and create or invite only the two approved test accounts under **Authentication → Users**. The APK's Create account action is available when the project's enrollment policy permits it. To test self-service sign-up, use a controlled separate project or enrollment window. Set the Auth Site URL to a trusted HTTPS confirmation landing page. After email confirmation in the browser, return to the APK and sign in. This flow does not require Android deep links. Configure SMTP if confirmation or invite emails need to reach addresses outside Supabase's default sender restrictions.
+3. Under **Project Settings → JWT Keys**, create an asymmetric **ECC P-256 (ES256)** signing key and promote it to Current. Set the JWT expiry to 900 seconds. Enable refresh-token rotation. Keep the Auth project dedicated to SmartSol because the Worker uses Supabase's project issuer and standard audience.
+4. Fetch the public JWKS over HTTPS at `<project-url>/auth/v1/.well-known/jwks.json`. Set `AUTH_ISSUER` to the exact token issuer expected from that project, normally `<project-url>/auth/v1` with no trailing slash. Set `AUTH_PUBLIC_JWKS` to the JSON document containing the public P-256 signing keys. The Worker requires the token header `alg: ES256` and a matching `kid`, a valid signature, `aud: authenticated` (string or single-element array), `role: authenticated`, `is_anonymous: false`, a UUID `sub`, integer `iat` and `exp`, a lifetime no longer than 3600 seconds, and a valid optional `nbf`. The real account token must pass an authenticated staging request. Do not copy tokens into chat, logs or online decoder tools.
+5. To rotate: publish both old and standby public keys in the Worker binding before promoting the new key. Verify the new token, keep the old key through the maximum active token lifetime, and remove it after the overlap. For a compromise, remove the affected public key immediately and require reauthentication. Sign-out revokes the local refresh session. Already-issued access JWTs can remain valid until their expiration.
+
+## Cloudflare configuration for Stage 4B
+
+- Use the checked-in `wrangler.toml`, `pyproject.toml` and `backend/worker.py`. Preserve the `stage3-quota-v1` SQLite Durable Object migration and `GEMINI_QUOTA` / `API_RATE_LIMIT` bindings. The global Gemini cap starts at 5 per minute and per-user at 2 per minute. Health and model/AI status are intentionally unauthenticated and expose only service metadata. Both POST routes require a verified user.
+- In the restricted staging deployment configuration, replace the empty `AUTH_ISSUER` and `AUTH_PUBLIC_JWKS` values with the project values. If managing variables in the dashboard, coordinate them with Wrangler deployment so subsequent deploys do not overwrite them with the empty placeholders. Review the existing model, timeout, thinking level and quota settings before deployment. Preserve the configured model.
+- Provision `GEMINI_API_KEY` using Cloudflare **Worker → Settings → Variables and Secrets → Add → Secret** (or the interactive `uv run pywrangler secret put GEMINI_API_KEY` for this Worker). Keep it out of Wrangler vars and the APK.
+- After explicit Stage 4B approval, attach a dedicated HTTPS staging hostname to the Worker with preview and workers.dev URLs disabled. Restrict the account roster before attaching the route. Keep only approved test users in the Supabase project; enabling open sign-up would defeat that restriction. Use the checked-in quota settings and synthetic sessions for the first cloud tests.
+- Build a staging APK on the normal Flutter toolchain with these public defines once the endpoint is configured:
+
+```powershell
+flutter build apk --debug --target-platform android-arm64,android-arm `
+  --dart-define=SMARTSOL_HOSTED=true `
+  --dart-define=SMARTSOL_BACKEND_URL=https://<restricted-staging-hostname> `
+  --dart-define=SUPABASE_URL=https://<project-ref>.supabase.co `
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=<publishable-key>
+```
+
+For the default local app omit those defines. The hosted APK stores the Supabase session in platform secure storage, refreshes near-expiry tokens via the SDK, and sends bearer tokens only on hosted POST requests over HTTPS. Hosted POST redirects are disabled. If an existing session cannot refresh, sign in again before retrying a report.
+
+## Restricted verification
+
+1. Install the hosted APK and sign in with an approved account. Verify analysis acceptance proves the real issuer, audience, expiry, key ID and signature matched. Verify the cloud consent control starts unchecked, analysis requires it, and Gemini separately requires its own consent and a simulated recording.
+2. Request a real Gemini explanation. Record only the result and safe error category. Measure Worker CPU separately from network and wall-clock time.
+3. Check expired/invalid credentials, refresh, sign-out, quota rejection and offline fallback.
+4. Repeat both real operations from an independently installed APK using a second approved account. Run both devices with the user's PC fully off. These checks remain pending until Stage 4B.

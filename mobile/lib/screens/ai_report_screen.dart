@@ -4,6 +4,8 @@ import '../controllers/session_controller.dart';
 import '../models/backend_models.dart';
 import '../models/walking_session.dart';
 import '../services/backend_gateway.dart';
+import '../services/backend_client.dart';
+import 'hosted_account_dialog.dart';
 import '../services/personal_baseline_service.dart';
 import '../services/session_backend_mapper.dart';
 import '../theme/app_theme.dart';
@@ -29,6 +31,12 @@ class AiReportScreen extends StatefulWidget {
 }
 
 class _AiReportScreenState extends State<AiReportScreen> {
+  BackendClient? get _client => switch (widget.backend) {
+    final BackendClient client => client,
+    _ => null,
+  };
+  bool get _hosted => _client?.isHosted ?? false;
+
   bool _consent = false;
   bool _geminiConsent = false;
   bool _checking = true;
@@ -76,7 +84,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
   Future<void> _requestGeminiExplanation() async {
     if (!_consent) {
       setState(() {
-        _requestMessage = 'First consent to the local backend analysis so SmartSol can validate the session summary.';
+        _requestMessage =
+            'First consent to sending this summary to SmartSol for validation.';
       });
       return;
     }
@@ -120,7 +129,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
       if (!mounted) return;
       setState(() {
         _requestMessage =
-            'Cannot reach the local SmartSol backend. Your local analysis remains available. $error';
+            'Cannot reach the SmartSol backend. Your local analysis remains available. $error';
       });
     } on BackendResponseException catch (error) {
       if (!mounted) return;
@@ -144,7 +153,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
   Future<void> _requestAnalysis() async {
     if (!_consent) {
       setState(() {
-        _requestMessage = 'Consent is required before this summary can be sent to the local backend.';
+        _requestMessage = 'Consent is required before sending this summary for backend analysis.';
       });
       return;
     }
@@ -202,13 +211,64 @@ class _AiReportScreenState extends State<AiReportScreen> {
             const SizedBox(height: 14),
             _backendStatusCard(),
             const SizedBox(height: 14),
+            if (_hosted)
+              _SectionCard(
+                title: 'SmartSol cloud account',
+                icon: Icons.person_outline,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Hosted reports require internet and an account. Your on-device insights stay available offline.',
+                    ),
+                    if (_client?.account case final account?)
+                      StreamBuilder(
+                        stream: account.changes,
+                        builder: (context, snapshot) => OutlinedButton(
+                          onPressed: _analysing || _explaining
+                              ? null
+                              : () async {
+                                  await showDialog<void>(
+                                    context: context,
+                                    barrierDismissible: false,
+                                    builder: (_) =>
+                                        HostedAccountDialog(account: account),
+                                  );
+                                  if (mounted) {
+                                    setState(() {
+                                      _consent = false;
+                                      _geminiConsent = false;
+                                      _analysis = null;
+                                      _geminiExplanation = null;
+                                      _requestMessage = null;
+                                    });
+                                  }
+                                },
+                          child: Text(
+                            account.signedIn
+                                ? 'Manage cloud account'
+                                : 'Sign in or create account',
+                          ),
+                        ),
+                      )
+                    else
+                      const Text('Cloud sign-in is unavailable in this build.'),
+                  ],
+                ),
+              ),
             CheckboxListTile(
               value: _consent,
               contentPadding: EdgeInsets.zero,
               onChanged: (value) => setState(() => _consent = value ?? false),
-              title: const Text('Send this summary for local backend analysis'),
-              subtitle: const Text(
-                'I consent to send only this session summary, quality flags, and optional baseline comparison. Raw frames and identity data are not sent.',
+              title: Text(
+                _hosted
+                    ? 'Send this summary to SmartSol cloud'
+                    : 'Send this summary for local backend analysis',
+              ),
+              subtitle: Text(
+                _hosted
+                    ? 'I consent to send this session summary, quality flags, and optional baseline comparison to the hosted SmartSol backend. Raw recordings and personal history stay on this device.'
+                    : 'I consent to send only this session summary, quality flags, and optional baseline comparison. Raw frames and identity data are not sent.',
               ),
             ),
             FilledButton.icon(
@@ -238,7 +298,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
                 'Allow a Gemini cloud explanation for this demo',
               ),
               subtitle: const Text(
-                'Send only the validated simulated session summary to Google Gemini to explain it in plain language. No raw frames, identity data, or device identifiers are sent. This is separate from local-backend consent and optional.',
+                'Send only the validated simulated session summary to Google Gemini to explain it in plain language. No raw frames, identity data, or device identifiers are sent. This is optional and requires separate consent from SmartSol backend analysis.',
               ),
             ),
             FilledButton.tonalIcon(
@@ -342,7 +402,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Engine: SmartSol local backend rule engine (available with or without Gemini). No trained ML model is available.\n'
+                      'Engine: SmartSol rule engine (available with or without Gemini). No trained ML model is available.\n'
                       '${widget.session.metrics.sampleCount} frames • ${widget.session.metrics.gaitAnalysis.cycleCount} candidate loading cycles\n'
                       '${_analysis == null ? "" : "Source: ${_analysis!.dataSource.replaceAll('_', ' ')}\nProvenance: ${_analysis!.provenance}\nModel status: ${_analysis!.modelStatus.replaceAll('_', ' ')}\n"}'
                       'Values: simulated kPa (demo scale: 100 index points = 400 kPa); no physical calibration is applied.',
@@ -362,7 +422,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
       return const _SectionCard(
         title: 'Backend connection',
         icon: Icons.sync,
-        child: Text('Checking local backend…'),
+        child: Text('Checking SmartSol backend…'),
       );
     }
     if (_connectionError case final error?) {
@@ -407,7 +467,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
         title: 'Gemini explanation',
         icon: Icons.cloud_off_outlined,
         child: Text(
-          'Unavailable while the local backend is disconnected. Offline analysis remains available.',
+          'Unavailable while the backend is disconnected. Offline analysis remains available.',
         ),
       );
     }

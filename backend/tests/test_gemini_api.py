@@ -67,14 +67,14 @@ def _body(*, consent: bool = True) -> dict[str, object]:
 
 
 def test_gemini_status_without_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(_draft()), key=None))
+    monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: _service(json.dumps(_draft()), key=None))
     response = _request("GET", "/api/v1/ai/status")
     assert response.status_code == 200
     assert response.json()["configured"] is False
 
 
 def test_gemini_explanation_uses_structured_mock_response(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(_draft())))
+    monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: _service(json.dumps(_draft())))
     response = _request("POST", "/api/v1/ai/explain-session", json=_body())
     assert response.status_code == 200
     body = response.json()
@@ -85,13 +85,13 @@ def test_gemini_explanation_uses_structured_mock_response(monkeypatch: pytest.Mo
 
 
 def test_gemini_requires_separate_cloud_consent(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(_draft())))
+    monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: _service(json.dumps(_draft())))
     response = _request("POST", "/api/v1/ai/explain-session", json=_body(consent=False))
     assert response.status_code == 403
 
 
 def test_gemini_rejects_physical_data_in_this_phase(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(_draft())))
+    monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: _service(json.dumps(_draft())))
     body = _body()
     body["session_summary"]["data_source"] = "physical_sensor"  # type: ignore[index]
     response = _request("POST", "/api/v1/ai/explain-session", json=body)
@@ -99,13 +99,13 @@ def test_gemini_rejects_physical_data_in_this_phase(monkeypatch: pytest.MonkeyPa
 
 
 def test_gemini_malformed_response_is_not_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(routes, "gemini_service", _service("not JSON"))
+    monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: _service("not JSON"))
     response = _request("POST", "/api/v1/ai/explain-session", json=_body())
     assert response.status_code == 502
 
 
 def test_gemini_timeout_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(routes, "gemini_service", _service(TimeoutError()))
+    monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: _service(TimeoutError()))
     response = _request("POST", "/api/v1/ai/explain-session", json=_body())
     assert response.status_code == 504
 
@@ -113,7 +113,7 @@ def test_gemini_timeout_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_gemini_quota_error_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:
     error = RuntimeError("quota")
     error.status_code = 429  # type: ignore[attr-defined]
-    monkeypatch.setattr(routes, "gemini_service", _service(error))
+    monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: _service(error))
     response = _request("POST", "/api/v1/ai/explain-session", json=_body())
     assert response.status_code == 429
 
@@ -169,7 +169,7 @@ def test_gemini_rate_limiting_concurrent_threads() -> None:
 def test_provider_cannot_override_simulated_provenance(monkeypatch: pytest.MonkeyPatch) -> None:
     draft = _draft()
     draft["is_demo"] = False
-    monkeypatch.setattr(routes, "gemini_service", _service(json.dumps(draft)))
+    monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: _service(json.dumps(draft)))
     response = _request("POST", "/api/v1/ai/explain-session", json=_body())
     assert response.status_code == 200
     assert response.json()["is_demo"] is True

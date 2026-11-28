@@ -1,4 +1,7 @@
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from starlette.concurrency import run_in_threadpool
 
 from ..schemas.gemini import (
     GeminiExplanationRequest,
@@ -8,17 +11,23 @@ from ..schemas.gemini import (
 from ..schemas.report import ModelStatusResponse
 from ..schemas.session import SessionAnalysisRequest
 from ..services.analysis_service import SessionAnalysisService
-from ..services.gemini_service import (
+from ..services.explanation_provider import AsyncExplanationProvider, ExplanationProvider
+from ..services.gemini_errors import (
     GeminiProviderError,
     GeminiRateLimitError,
-    GeminiService,
     GeminiTimeoutError,
     GeminiUnavailableError,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["SmartSol analysis"])
 analysis_service = SessionAnalysisService()
-gemini_service = GeminiService()
+
+
+async def get_explanation_provider(request: Request) -> ExplanationProvider | AsyncExplanationProvider:
+    return request.app.state.explanation_provider
+
+
+Provider = Annotated[ExplanationProvider | AsyncExplanationProvider, Depends(get_explanation_provider)]
 
 
 @router.post("/analyze-session")
@@ -46,13 +55,14 @@ def model_status() -> ModelStatusResponse:
 
 
 @router.get("/ai/status", response_model=GeminiStatusResponse)
-def gemini_status() -> GeminiStatusResponse:
-    return gemini_service.status()
+def gemini_status(provider: Provider) -> GeminiStatusResponse:
+    return provider.status()
 
 
 @router.post("/ai/explain-session", response_model=GeminiExplanationResponse)
-def explain_session_with_gemini(
+async def explain_session_with_gemini(
     payload: GeminiExplanationRequest,
+    provider: Provider,
 ) -> GeminiExplanationResponse:
     session = payload.session_summary
     if not session.consent_to_transmit:
@@ -72,7 +82,9 @@ def explain_session_with_gemini(
         )
     try:
         analysis = analysis_service.analyze(session)
-        return gemini_service.explain(session, analysis)
+        if isinstance(provider, AsyncExplanationProvider):
+            return await provider.explain_async(session, analysis)
+        return await run_in_threadpool(provider.explain, session, analysis)
     except GeminiTimeoutError as error:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,

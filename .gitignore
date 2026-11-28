@@ -17,3 +17,44 @@ ml/data/processed/
 .dart_tool/
 build/
 
+# Worker and Python generated files
+.venv-workers/
+python_modules/
+.wrangler/
+.pytest_cache/
+*.py[cod]
+
+# Local configuration and signing credentials
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.dev.vars*
+!.dev.vars.example
+!.dev.vars.sample
+!.dev.vars.template
+key.properties
+*.keystore
+*.jks
+*.pem
+*.key
+*.p12
+*.pfx
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*firebase-adminsdk*.json
+
+# SQLite sidecars and local build artifacts
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.tmp
+*.apk
+*.aab

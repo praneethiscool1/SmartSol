@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../models/backend_models.dart';
 import 'backend_config.dart';
 import 'backend_gateway.dart';
+import 'hosted_account.dart';
 
 class BackendConnectionException implements Exception {
   const BackendConnectionException(this.message);
@@ -27,12 +28,38 @@ class BackendResponseException implements Exception {
 }
 
 class BackendClient implements BackendGateway {
-  BackendClient({http.Client? httpClient, BackendConfig? config})
-    : _httpClient = httpClient ?? http.Client(),
-      _config = config ?? const BackendConfig();
+  BackendClient({
+    http.Client? httpClient,
+    BackendConfig? config,
+    this.account,
+    Future<String?> Function()? accessToken,
+  }) : _httpClient = httpClient ?? http.Client(),
+       _config = config ?? const BackendConfig(),
+       _accessToken = accessToken ?? account?.accessToken;
 
   final http.Client _httpClient;
   final BackendConfig _config;
+  final HostedAccount? account;
+  final Future<String?> Function()? _accessToken;
+
+  bool get isHosted => _config.hosted;
+  String get _backendLabel =>
+      isHosted ? 'SmartSol cloud backend' : 'SmartSol development backend';
+
+  Uri _endpoint(String path) {
+    final uri = _config.endpoint(path);
+    if (isHosted &&
+        (uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty ||
+            uri.hasQuery ||
+            uri.hasFragment)) {
+      throw const BackendConnectionException(
+        'The SmartSol cloud address must use HTTPS.',
+      );
+    }
+    return uri;
+  }
 
   @override
   Future<BackendHealth> checkHealth() async {
@@ -156,15 +183,13 @@ class BackendClient implements BackendGateway {
     late http.Response response;
     try {
       response = await _httpClient
-          .get(_config.endpoint(path))
+          .get(_endpoint(path))
           .timeout(effectiveTimeout);
     } on http.ClientException catch (_) {
-      throw BackendConnectionException(
-        'Cannot reach the SmartSol development backend at ${_config.baseUrl}.',
-      );
+      throw BackendConnectionException('Cannot reach the $_backendLabel.');
     } on TimeoutException catch (_) {
       throw BackendConnectionException(
-        'The request to the SmartSol development backend timed out (${effectiveTimeout.inSeconds}s).',
+        'The request to the $_backendLabel timed out (${effectiveTimeout.inSeconds}s).',
       );
     }
     return _decodeResponse(response);
@@ -178,20 +203,47 @@ class BackendClient implements BackendGateway {
     final effectiveTimeout = timeout ?? _config.timeout;
     late http.Response response;
     try {
-      response = await _httpClient
-          .post(
-            _config.endpoint(path),
-            headers: const <String, String>{'Content-Type': 'application/json'},
-            body: jsonEncode(payload),
-          )
-          .timeout(effectiveTimeout);
+      final uri = _endpoint(path);
+      final encoded = jsonEncode(payload);
+      if (isHosted) {
+        String? token;
+        try {
+          token = await _accessToken?.call().timeout(_config.timeout);
+        } catch (_) {
+          throw const BackendResponseException(
+            'Could not refresh your cloud session. Check your connection or sign in again.',
+            statusCode: 401,
+          );
+        }
+        if (token == null || token.isEmpty) {
+          throw const BackendResponseException(
+            'Sign in to request a SmartSol cloud report.',
+            statusCode: 401,
+          );
+        }
+        final request = http.Request('POST', uri)
+          ..followRedirects = false
+          ..headers['Authorization'] = 'Bearer $token'
+          ..headers['Content-Type'] = 'application/json'
+          ..body = encoded;
+        response = await _httpClient
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(effectiveTimeout);
+      } else {
+        response = await _httpClient
+            .post(
+              uri,
+              headers: const {'Content-Type': 'application/json'},
+              body: encoded,
+            )
+            .timeout(effectiveTimeout);
+      }
     } on http.ClientException catch (_) {
-      throw BackendConnectionException(
-        'Cannot reach the SmartSol development backend at ${_config.baseUrl}.',
-      );
+      throw BackendConnectionException('Cannot reach the $_backendLabel.');
     } on TimeoutException catch (_) {
       throw BackendConnectionException(
-        'The request to the SmartSol development backend timed out (${effectiveTimeout.inSeconds}s).',
+        'The request to the $_backendLabel timed out (${effectiveTimeout.inSeconds}s).',
       );
     }
     return _decodeResponse(response);

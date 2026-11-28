@@ -1,3 +1,7 @@
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:smartsol_mobile/services/backend_client.dart';
+import 'package:smartsol_mobile/services/backend_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartsol_mobile/controllers/session_controller.dart';
@@ -92,6 +96,59 @@ void main() {
 
     expect(find.textContaining('Separate consent is required'), findsOneWidget);
     expect(gateway.geminiCalls, 0);
+    controller.dispose();
+  });
+
+  testWidgets('hosted reports require two separate consent choices', (
+    tester,
+  ) async {
+    final controller = _controller();
+    var posts = 0;
+    final backend = BackendClient(
+      config: const BackendConfig(
+        hosted: true,
+        baseUrl: 'https://staging.example.test',
+      ),
+      accessToken: () async => 'test-token',
+      httpClient: MockClient((request) async {
+        if (request.method == 'POST') {
+          posts++;
+          return http.Response('{"detail":"Synthetic response"}', 503);
+        }
+        final body = switch (request.url.path) {
+          '/health' =>
+            '{"status":"ok","service":"smartsol-backend","mode":"offline"}',
+          '/api/v1/ai/status' => '{"configured":true,"model":"test","simulated_data_only":true,"detail":"Synthetic"}',
+          _ => '{"model_version":"none","trained_model_available":false,"clinical_validation_available":false,"supported_tasks":[],"limitation":"Synthetic"}',
+        };
+        return http.Response(body, 200);
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AiReportScreen(
+          controller: controller,
+          session: simulatedSession(),
+          backend: backend,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Request backend analysis'), 200);
+    await tester.tap(find.text('Request backend analysis'));
+    await tester.pumpAndSettle();
+    expect(posts, 0);
+    final consent = find.text('Send this summary to SmartSol cloud');
+    await tester.scrollUntilVisible(consent, -160);
+    await tester.tap(consent);
+    await tester.scrollUntilVisible(
+      find.text('Generate Gemini explanation'),
+      200,
+    );
+    await tester.tap(find.text('Generate Gemini explanation'));
+    await tester.pumpAndSettle();
+    expect(posts, 0);
+    expect(find.textContaining('Separate consent is required'), findsOneWidget);
     controller.dispose();
   });
 

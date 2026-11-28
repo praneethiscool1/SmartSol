@@ -8,11 +8,13 @@ class BackendConfig {
       'SMARTSOL_BACKEND_URL',
       defaultValue: 'http://127.0.0.1:8000',
     ),
+    this.hosted = const bool.fromEnvironment('SMARTSOL_HOSTED'),
     this.timeout = const Duration(seconds: 15),
     this.aiTimeout = const Duration(seconds: 75),
   });
 
   final String baseUrl;
+  final bool hosted;
   final Duration timeout;
   final Duration aiTimeout;
 

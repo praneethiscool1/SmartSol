@@ -454,11 +454,15 @@ void main() {
         await tester.pumpAndSettle();
 
         // Feature 2: Centre-of-Load Visualization
+        await tester.scrollUntilVisible(
+          find.text('Plantar Load & CoL Tracking'),
+          150,
+        );
         expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
         expect(find.text('Peak Pressure Map'), findsOneWidget);
 
-        // Scroll slightly and toggle to Trajectory view
-        await tester.drag(find.byType(ListView), const Offset(0, -120));
+        // Bring the toggle into view before interacting with it.
+        await tester.scrollUntilVisible(find.text('Trajectory'), 100);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Trajectory'));
         await tester.pumpAndSettle();
@@ -545,6 +549,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Session summary'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Plantar Load & CoL Tracking'),
+        150,
+      );
       expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
 
       await tester.scrollUntilVisible(
@@ -594,13 +602,15 @@ void main() {
 
         expect(find.text('Session summary'), findsOneWidget);
 
-        final listFinder = find.byType(ListView);
-        for (var i = 0; i < 4; i++) {
-          await tester.drag(listFinder, const Offset(0, -350));
-          await tester.pumpAndSettle();
-        }
-
+        await tester.scrollUntilVisible(
+          find.text('No complete gait cycles detected'),
+          200,
+        );
         expect(find.text('No complete gait cycles detected'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.textContaining('of 5 valid sessions recorded'),
+          200,
+        );
         expect(
           find.textContaining('of 5 valid sessions recorded'),
           findsOneWidget,

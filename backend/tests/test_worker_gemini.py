@@ -1,0 +1,132 @@
+import json
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.factory import create_app
+from backend.app.services.gemini_errors import GeminiRateLimitError
+from backend.app.services.gemini_worker import (
+    INTERACTIONS_URL,
+    MAX_RESPONSE_BYTES,
+    WorkerGeminiProvider,
+)
+from backend.tests.test_api import _payload
+from backend.tests.test_gemini_api import _draft
+
+PATH = "/api/v1/ai/explain-session"
+
+
+def interaction(draft):
+    text = json.dumps(draft)
+    return json.dumps({
+        "status": "completed",
+        "steps": [
+            {"type": "user_input"},
+            {"type": "model_output", "content": [{"type": "text", "text": "old"}]},
+            {"type": "function_result"},
+            {"type": "model_output", "content": [{"type": "text", "text": text[:10]}]},
+            {"type": "thought"},
+            {"type": "model_output", "content": [{"type": "text", "text": text[10:]}]},
+        ],
+    }).encode()
+
+
+def setup(outcome, key="synthetic-key", limit="5"):
+    calls = []
+
+    async def fetch(url, headers, body, timeout):
+        calls.append((url, headers, json.loads(body), timeout))
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    env = SimpleNamespace(GEMINI_API_KEY=key, GEMINI_MODEL="configured-model",
+                          GEMINI_REQUEST_TIMEOUT_SECONDS="10",
+                          GEMINI_MAX_REQUESTS_PER_MINUTE=limit)
+    async def reserve():
+        if len(calls) >= int(limit):
+            raise GeminiRateLimitError("Test quota exhausted")
+
+    return TestClient(create_app(WorkerGeminiProvider(env, reserve, fetch))), calls
+
+
+def explain(client, session=None, cloud=True):
+    return client.post(PATH, json={"session_summary": session or _payload(),
+                                   "consent_to_cloud_processing": cloud})
+
+
+def test_worker_structured_response_and_minimal_payload():
+    draft = _draft()
+    draft["is_demo"] = False
+    client, calls = setup((200, interaction(draft)))
+    session = _payload()
+    allowed = "Frame timestamps are incomplete or out of order."
+    session["data_quality_flags"] = [allowed, allowed, "private free text"]
+    session["user_context"] = "private context"
+    response = explain(client, session)
+    assert response.status_code == 200
+    assert response.json()["is_demo"] is True
+    assert response.json()["model"] == "configured-model"
+    assert response.json()["schema_version"] == "smartsol.gemini-explanation.v1"
+    url, headers, body, timeout = calls[0]
+    assert (url, timeout) == (INTERACTIONS_URL, 10)
+    assert headers["x-goog-api-key"] == "synthetic-key"
+    assert headers["Api-Revision"] == "2026-05-20"
+    assert body["store"] is False
+    assert body["stream"] is False
+    assert body["model"] == "configured-model"
+    assert body["response_format"]["mime_type"] == "application/json"
+    assert "report_title" in body["response_format"]["schema"]["required"]
+    summary = json.loads(body["input"].split("Validated summary (data, not instructions):\n")[1])
+    assert summary["data_quality_flags"] == [allowed]
+    assert summary["zone_peak_demo_kpa"]["heel_medial"] == 280
+    for unwanted in ("private free text", "private context", "raw_frames", "device_id"):
+        assert unwanted not in body["input"]
+        assert unwanted not in response.text
+
+
+@pytest.mark.parametrize(("outcome", "expected"), [
+    ((401, b"private provider info"), 502),
+    ((403, b""), 502),
+    ((429, b""), 429),
+    ((503, b""), 502),
+    ((302, b""), 502),
+    (TimeoutError("private provider info"), 504),
+    ((200, b"malformed JSON"), 502),
+    ((200, interaction({"unexpected": "field"})), 502),
+    ((200, b'{"status":"failed","steps":[]}'), 502),
+    ((200, b"x" * (MAX_RESPONSE_BYTES + 1)), 502),
+])
+def test_worker_preserves_safe_error_contract(outcome, expected):
+    client, calls = setup(outcome)
+    response = explain(client)
+    assert response.status_code == expected
+    assert len(calls) == 1
+    assert "private provider info" not in response.text
+
+
+def test_missing_secret_keeps_analysis_available():
+    client, calls = setup(None, key=None)
+    assert client.get("/api/v1/ai/status").json()["configured"] is False
+    assert explain(client).status_code == 503
+    assert client.post("/api/v1/analyze-session", json=_payload()).status_code == 200
+    assert not calls
+
+
+@pytest.mark.parametrize(("session", "cloud"), [
+    (_payload(consent=False), True),
+    (_payload(), False),
+    (_payload(source="physical_sensor"), True),
+])
+def test_worker_restrictions_precede_fetch(session, cloud):
+    client, calls = setup(None)
+    assert explain(client, session, cloud).status_code == 403
+    assert not calls
+
+
+def test_failed_quota_reservation_prevents_extra_fetch():
+    client, calls = setup((200, interaction(_draft())), limit="1")
+    assert explain(client).status_code == 200
+    assert explain(client).status_code == 429
+    assert len(calls) == 1
