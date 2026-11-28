@@ -1,11 +1,56 @@
 """Worker-only request authorization and body limits."""
 
+import re
+
 from starlette.responses import JSONResponse
 
 from .gemini_worker import MAX_REQUEST_BYTES
 from .worker_auth import MAX_TOKEN_BYTES, authenticate
 
 PROTECTED = {"/api/v1/analyze-session", "/api/v1/ai/explain-session"}
+
+
+_SIZE_ERROR = "Session summary is too large."
+
+
+class InvalidRequestBody(Exception):
+    def __init__(self, status, detail):
+        super().__init__(detail)
+        self.status = status
+
+
+async def read_bounded_body(request):
+    # Content-Length can reject early, but the stream is authoritative for size.
+    lengths = request.headers.get_all("content-length", [])
+    if lengths:
+        if len(lengths) != 1 or not re.fullmatch(r"[0-9]+", lengths[0]):
+            raise InvalidRequestBody(400, "Invalid Content-Length.")
+        # Compare the decimal length without converting attacker-controlled digits.
+        length = lengths[0].lstrip("0") or "0"
+        limit = str(MAX_REQUEST_BYTES)
+        if (len(length), length) > (len(limit), limit):
+            raise InvalidRequestBody(413, _SIZE_ERROR)
+
+    if not request.body:
+        return None
+
+    reader = request.body.getReader()
+    data = bytearray()
+    try:
+        while True:
+            chunk = await reader.read()
+            if chunk.done:
+                return bytes(data)
+            if len(data) + chunk.value.byteLength > MAX_REQUEST_BYTES:
+                # Do not copy the oversized chunk or continue reading the stream.
+                try:
+                    await reader.cancel()
+                except Exception:
+                    pass  # A peer may have disconnected before cancellation.
+                raise InvalidRequestBody(413, _SIZE_ERROR)
+            data.extend(chunk.value.to_bytes())
+    finally:
+        reader.releaseLock()
 
 
 async def check_rate(binding, key):
@@ -60,7 +105,7 @@ class WorkerProtection:
                 return
             chunk = event.get("body", b"")
             if len(data) + len(chunk) > MAX_REQUEST_BYTES:
-                return await reject(413, "Session summary is too large.")
+                return await reject(413, _SIZE_ERROR)
             data.extend(chunk)
             if not event.get("more_body"):
                 break

@@ -31,7 +31,7 @@ Provider = Annotated[ExplanationProvider | AsyncExplanationProvider, Depends(get
 
 
 @router.post("/analyze-session")
-def analyze_session(payload: SessionAnalysisRequest):
+async def analyze_session(payload: SessionAnalysisRequest):
     if not payload.consent_to_transmit:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -41,7 +41,7 @@ def analyze_session(payload: SessionAnalysisRequest):
 
 
 @router.get("/models/status", response_model=ModelStatusResponse)
-def model_status() -> ModelStatusResponse:
+async def model_status() -> ModelStatusResponse:
     return ModelStatusResponse(
         supported_tasks=[
             "dataset validation",
@@ -55,7 +55,7 @@ def model_status() -> ModelStatusResponse:
 
 
 @router.get("/ai/status", response_model=GeminiStatusResponse)
-def gemini_status(provider: Provider) -> GeminiStatusResponse:
+async def gemini_status(provider: Provider) -> GeminiStatusResponse:
     return provider.status()
 
 

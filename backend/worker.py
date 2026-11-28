@@ -4,12 +4,12 @@ import re
 from functools import partial
 
 from fastapi import Request
-from workers import DurableObject, Response, asgi
+from workers import DurableObject, Request as WorkerRequest, Response, WorkerEntrypoint, asgi
 
 from app.api.routes import get_explanation_provider
 from app.factory import create_app
 from app.services.gemini_worker import WorkerGeminiProvider
-from app.services.worker_protection import WorkerProtection
+from app.services.worker_protection import InvalidRequestBody, WorkerProtection, read_bounded_body
 from app.services.worker_quota import SCHEMA, reserve_in_storage, reserve_quota
 
 app = create_app()
@@ -46,4 +46,18 @@ class GeminiQuota(DurableObject):
 
 app.dependency_overrides[get_explanation_provider] = worker_provider
 app.add_middleware(WorkerProtection)
-Default = asgi.entrypoint(app)
+
+
+class Default(WorkerEntrypoint):
+    async def fetch(self, request):
+        if not isinstance(request, WorkerRequest):
+            request = WorkerRequest(request)
+        try:
+            body = await read_bounded_body(request)
+        except InvalidRequestBody as error:
+            return Response.from_json({"detail": str(error)}, status=error.status)
+
+        if body is not None:
+            # Feed the SDK adapter a replacement Request with only bounded bytes.
+            request = WorkerRequest(request, body=body)
+        return await asgi.fetch(app, request, self.env, self.ctx)

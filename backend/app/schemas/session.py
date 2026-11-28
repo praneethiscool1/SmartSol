@@ -44,8 +44,15 @@ class ZoneSummary(StrictModel):
         return self
 
 
+# A session is capped at 24 hours. Five cycles per second allows generous headroom
+# above walking cadence even when the event detector overcounts.
+MAX_DETECTED_CYCLES = 24 * 60 * 60 * 5
+# More than 27 years at ten baseline sessions per day.
+MAX_BASELINE_SESSIONS = 100_000
+
+
 class GaitMetrics(StrictModel):
-    detected_cycle_count: int = Field(ge=0)
+    detected_cycle_count: int = Field(ge=0, le=MAX_DETECTED_CYCLES)
     estimated_cadence_spm: float | None = Field(default=None, ge=0, le=300)
     estimated_stance_duration_ms: float | None = Field(default=None, ge=0)
     loading_duration_ms: float | None = Field(default=None, ge=0)
@@ -55,7 +62,7 @@ class GaitMetrics(StrictModel):
 
 
 class BaselineComparison(StrictModel):
-    baseline_session_count: int = Field(ge=5)
+    baseline_session_count: int = Field(ge=5, le=MAX_BASELINE_SESSIONS)
     mean_load_percent_difference: float | None = None
     mean_load_z_score: float | None = None
     persistent_deviation_candidate: bool = False
