@@ -140,3 +140,28 @@ def test_failed_quota_reservation_prevents_extra_fetch():
     assert explain(client).status_code == 200
     assert explain(client).status_code == 429
     assert len(calls) == 1
+
+
+
+def test_worker_logs_only_allowlisted_upstream_failure_metadata(caplog):
+    data = json.dumps({"error": {
+        "status": "INVALID_ARGUMENT",
+        "message": "private provider message",
+        "details": [{"reason": "API_KEY_INVALID", "metadata": {"key": "private key"}}],
+    }}).encode()
+    client, _ = setup((400, data))
+    assert explain(client).status_code == 502
+    assert "quota=reserved upstream_http=400 code=INVALID_ARGUMENT reason=API_KEY_INVALID" in caplog.text
+    assert "private" not in caplog.text
+
+
+@pytest.mark.parametrize(("data", "stage"), [
+    (b"malformed JSON", "interaction_json"),
+    (b'{"status":"failed","steps":[]}', "output_envelope"),
+    (interaction({"unexpected": "private draft value"}), "draft_validation"),
+])
+def test_worker_records_validation_stage_without_logging_contents(caplog, data, stage):
+    client, _ = setup((200, data))
+    assert explain(client).status_code == 502
+    assert f"quota=reserved upstream_http=200 invalid={stage}" in caplog.text
+    assert "private draft value" not in caplog.text

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import math
 from collections import deque
 from functools import cache
@@ -25,6 +26,20 @@ from .gemini_errors import (
 INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 MAX_REQUEST_BYTES = 16_384
 MAX_RESPONSE_BYTES = 65_536
+MAX_ERROR_BYTES = 4096
+LOGGER = logging.getLogger(__name__)
+PROVIDER_ERROR_CODES = frozenset({
+    "INVALID_ARGUMENT", "UNAUTHENTICATED", "PERMISSION_DENIED", "NOT_FOUND",
+    "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "INTERNAL", "UNAVAILABLE",
+    "DEADLINE_EXCEEDED", "invalid_request", "authentication_error",
+    "permission_denied", "not_found", "rate_limit_error", "internal_error",
+    "server_error", "overloaded_error",
+})
+PROVIDER_ERROR_REASONS = frozenset({
+    "API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED",
+    "API_KEY_IP_ADDRESS_BLOCKED", "CONSUMER_INVALID", "SERVICE_DISABLED",
+    "BILLING_DISABLED", "RATE_LIMIT_EXCEEDED",
+})
 QUALITY_FLAGS = frozenset({
     "Gaps in the frame stream limit timing and baseline comparisons.",
     "Recovered interrupted recording; excluded from personal baselines.",
@@ -41,6 +56,27 @@ QUALITY_FLAGS = frozenset({
     "Record at least five seconds for a more useful demo summary.",
     "Simulated demo data in normalized load indices — not clinical pressure or diagnosis.",
 })
+
+
+def classify_upstream_error(data):
+    if not data or len(data) > MAX_ERROR_BYTES:
+        return "unknown", "unknown"
+    try:
+        error = json.loads(data)["error"]
+        code = next(
+            (value for value in (error.get("status"), error.get("code"))
+             if isinstance(value, str) and value in PROVIDER_ERROR_CODES),
+            "unknown",
+        )
+        reason = next(
+            (value for detail in error.get("details", []) if isinstance(detail, dict)
+             for value in (detail.get("reason"),)
+             if isinstance(value, str) and value in PROVIDER_ERROR_REASONS),
+            "unknown",
+        )
+        return code, reason
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return "unknown", "unknown"
 
 
 @cache
@@ -65,15 +101,18 @@ async def fetch_interaction(url, headers, body, timeout):
         async with deadline:
             response = await fetch(url, options)
             status = int(response.status)
-            if status != 200 or response.body is None:
+            if response.body is None:
                 return status, b""
             reader = response.body.getReader()
             data = bytearray()
+            limit = MAX_RESPONSE_BYTES if status == 200 else MAX_ERROR_BYTES
             while True:
                 chunk = await reader.read()
                 if chunk.done:
                     return status, bytes(data)
-                if len(data) + chunk.value.byteLength > MAX_RESPONSE_BYTES:
+                if len(data) + chunk.value.byteLength > limit:
+                    if status != 200:
+                        return status, b""
                     raise GeminiProviderError("Gemini response exceeded the size limit.")
                 data.extend(chunk.value.to_bytes())
     except Exception:
@@ -156,7 +195,11 @@ class WorkerGeminiProvider:
         if len(body.encode("utf-8")) > MAX_REQUEST_BYTES:
             raise GeminiProviderError("Gemini request exceeded the size limit.")
 
-        await self._reserve()
+        try:
+            await self._reserve()
+        except GeminiRateLimitError:
+            LOGGER.warning("SmartSol Gemini quota=denied")
+            raise
 
         try:
             status, data = await self._fetch(INTERACTIONS_URL, {
@@ -166,21 +209,32 @@ class WorkerGeminiProvider:
                 "Api-Revision": "2026-05-20",
             }, body, timeout)
         except TimeoutError:
+            LOGGER.warning("SmartSol Gemini quota=reserved outcome=timeout")
             raise GeminiTimeoutError("Gemini request timed out.") from None
         except Exception:
+            LOGGER.warning("SmartSol Gemini quota=reserved outcome=fetch_failure")
             raise GeminiProviderError("Gemini request failed.") from None
 
-        if status == 429:
-            raise GeminiRateLimitError("Gemini quota or rate limit was reached.")
         if status != 200:
+            code, reason = classify_upstream_error(data)
+            LOGGER.warning(
+                "SmartSol Gemini quota=reserved upstream_http=%d code=%s reason=%s",
+                status, code, reason,
+            )
+            if status == 429:
+                raise GeminiRateLimitError("Gemini quota or rate limit was reached.")
             raise GeminiProviderError("Gemini request failed.")
+        stage = "interaction_json"
         try:
             if len(data) > MAX_RESPONSE_BYTES:
                 raise ValueError
-            draft = GeminiExplanationDraft.model_validate_json(
-                _extract_json_text(final_output_text(json.loads(data)))
-            )
+            interaction = json.loads(data)
+            stage = "output_envelope"
+            output = final_output_text(interaction)
+            stage = "draft_validation"
+            draft = GeminiExplanationDraft.model_validate_json(_extract_json_text(output))
         except (ValueError, TypeError, KeyError, RecursionError):
+            LOGGER.warning("SmartSol Gemini quota=reserved upstream_http=200 invalid=%s", stage)
             raise GeminiProviderError("Gemini returned an invalid explanation.") from None
         return GeminiExplanationResponse(
             **{**draft.model_dump(), "is_demo": True},
