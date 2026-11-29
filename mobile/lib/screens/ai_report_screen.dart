@@ -322,6 +322,10 @@ class _AiReportScreenState extends State<AiReportScreen> {
               const SizedBox(height: 12),
               _MessageCard(message: message, caution: true),
             ],
+            if (_geminiExplanation case final explanation?) ...<Widget>[
+              const SizedBox(height: 12),
+              _GeminiExplanationCard(explanation: explanation),
+            ],
             const SizedBox(height: 22),
             if (_analysis == null) ...<Widget>[
               Text(
@@ -380,8 +384,6 @@ class _AiReportScreenState extends State<AiReportScreen> {
               ..._analysis!.safeNextSteps.map(
                 (item) => _MessageCard(title: 'Safe next step', message: item),
               ),
-              if (_geminiExplanation case final explanation?)
-                _GeminiExplanationCard(explanation: explanation),
             ],
             const SizedBox(height: 8),
             _SectionCard(

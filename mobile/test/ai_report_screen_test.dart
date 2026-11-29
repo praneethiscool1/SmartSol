@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:smartsol_mobile/services/backend_client.dart';
@@ -96,6 +98,69 @@ void main() {
 
     expect(find.textContaining('Separate consent is required'), findsOneWidget);
     expect(gateway.geminiCalls, 0);
+    controller.dispose();
+  });
+
+  testWidgets('a successful Gemini report displays without backend analysis', (
+    tester,
+  ) async {
+    final response = Completer<BackendGeminiExplanation>();
+    final gateway = _GeminiReadyGateway(explanation: response.future);
+    final controller = _controller();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AiReportScreen(
+          controller: controller,
+          session: simulatedSession(),
+          backend: gateway,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Send this summary for local backend analysis'),
+      250,
+    );
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.scrollUntilVisible(
+      find.text('Allow a Gemini cloud explanation for this demo'),
+      250,
+    );
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.scrollUntilVisible(
+      find.text('Generate Gemini explanation'),
+      250,
+    );
+    await tester.tap(find.text('Generate Gemini explanation'));
+    await tester.pump();
+    expect(find.text('Generating Gemini explanation…'), findsOneWidget);
+
+    response.complete(
+      const BackendGeminiExplanation(
+        model: 'gemini-3.6-flash',
+        reportTitle: 'Simulated walk explanation',
+        sessionSummary: 'A summary of eight simulated zones.',
+        keyObservations: ['The example is simulated.'],
+        baselineExplanation: 'There is no comparison in this demo.',
+        metricExplanations: ['Values are demo estimates.'],
+        dataQualityExplanation: 'Simulated input.',
+        safeNextSteps: ['Review the demo summary.'],
+        professionalAssessmentGuidance:
+            'Ask a qualified professional about persistent symptoms.',
+        limitations: ['Educational demonstration.'],
+        isDemo: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Generating Gemini explanation…'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Gemini-generated explanation'),
+      160,
+    );
+    expect(find.text('Gemini-generated explanation'), findsOneWidget);
+    expect(find.text('Simulated walk explanation'), findsOneWidget);
+    expect(gateway.geminiCalls, 1);
+    expect(gateway.analysisCalls, 0);
     controller.dispose();
   });
 
@@ -272,6 +337,9 @@ class _OfflineGateway extends _FakeGateway {
 }
 
 class _GeminiReadyGateway extends _FakeGateway {
+  _GeminiReadyGateway({this.explanation});
+
+  final Future<BackendGeminiExplanation>? explanation;
   var geminiCalls = 0;
 
   @override
@@ -288,6 +356,7 @@ class _GeminiReadyGateway extends _FakeGateway {
     BackendGeminiExplanationRequest request,
   ) async {
     geminiCalls++;
+    if (explanation case final pending?) return pending;
     throw const BackendResponseException('Unavailable', statusCode: 502);
   }
 }
