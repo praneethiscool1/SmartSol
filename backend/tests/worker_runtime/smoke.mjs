@@ -1,6 +1,7 @@
+import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
@@ -212,6 +213,64 @@ test("SmartSol serves requests through workerd/Pyodide", async (t) => {
       assert.match(html, /Confirm your SmartSol email/);
       assert.match(html, /data-verify="https:\/\/smartsol-smoke\.supabase\.co\/auth\/v1\/verify"/);
       assert.equal(html.includes("local-synthetic-fixture"), false);
+      const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+      const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+      const policy = page.headers.get("content-security-policy");
+      for (const [asset, type] of [[script, "script"], [style, "style"]]) {
+        assert.ok(policy.includes(type + "-src 'sha256-" + createHash("sha256").update(asset).digest("base64") + "'"));
+      }
+
+      function loadPage(search) {
+        const fields = {
+          email: { value: "fixture@example.invalid" },
+          code: { value: "123456", focus() {} },
+        };
+        let submit;
+        let cleared;
+        let requests = 0;
+        const form = {
+          elements: fields,
+          dataset: { verify: issuer + "/verify", key: "sb_publishable_runtime_synthetic_key" },
+          addEventListener(_, handler) { submit = handler; },
+          setAttribute() {}, removeAttribute() {}, reset() {},
+        };
+        const elements = {
+          confirmation: form, submit: {}, message: { dataset: {}, focus() {} },
+          "message-title": {}, "message-detail": {},
+        };
+        runInNewContext(script, {
+          URLSearchParams,
+          location: { search, hash: "", pathname: "/auth/confirm" },
+          history: { replaceState(_, __, pathname) { cleared = pathname; } },
+          document: { getElementById: id => elements[id] },
+          async fetch(url, options) {
+            assert.equal(url, issuer + "/verify");
+            assert.deepEqual(JSON.parse(options.body), {
+              email: "fixture@example.invalid", token: "123456", type: "email",
+            });
+            requests++;
+            return { ok: true, status: 200 };
+          },
+        });
+        return { elements, cleared, count: () => requests, submit: () => submit({ preventDefault() {} }) };
+      }
+
+      const code = loadPage("");
+      assert.equal(code.count(), 0);
+      await code.submit();
+      assert.equal(code.count(), 1);
+      assert.equal(code.elements["message-title"].textContent, "Email confirmed");
+
+      const emailLink = loadPage("?code=synthetic-return");
+      assert.equal(emailLink.cleared, "/auth/confirm");
+      assert.equal(emailLink.elements["message-title"].textContent, "Return to SmartSol");
+      await emailLink.submit();
+      assert.equal(emailLink.count(), 0);
+      const expired = loadPage("?error_code=otp_expired");
+      assert.equal(expired.cleared, "/auth/confirm");
+      assert.equal(expired.elements.message.dataset.tone, "error");
+      assert.equal(expired.count(), 0);
+
       assert.equal((await fetch(origin + "/auth/confirm", { method: "POST" })).status, 405);
     });
 
