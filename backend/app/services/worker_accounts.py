@@ -26,7 +26,7 @@ async def fetch_supabase_user(url, key, token):
             "Accept": "application/json",
             "Cache-Control": "no-store",
         },
-        "redirect": "error",
+        "redirect": "manual",  # Reject non-200 responses without forwarding the bearer token.
         "signal": controller.signal,
     }, dict_converter=Object.fromEntries)
     try:

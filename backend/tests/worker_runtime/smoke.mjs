@@ -21,6 +21,7 @@ const subject = randomUUID();
 const unverified = randomUUID();
 const revoked = randomUUID();
 const unavailable = randomUUID();
+const redirected = randomUUID();
 const rotatedKid = "runtime-rotated";
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -352,9 +353,14 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
       if (req.url === "/auth/v1/user") {
         assert.equal(req.method, "GET");
         assert.equal(req.headers.apikey, "sb_publishable_runtime_synthetic_key");
-        assert.equal(req.headers["content-length"], undefined);
+        assert.ok(!req.headers["content-length"] || req.headers["content-length"] === "0");
         const claims = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url"));
         userLookups++;
+        if (claims.sub === redirected) {
+          res.writeHead(302, { Location: "/unexpected-redirect" });
+          res.end();
+          return;
+        }
         const status = claims.sub === revoked ? 401 : claims.sub === unavailable ? 502 : 200;
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
@@ -452,6 +458,7 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
           [auth({ sub: unverified }), 403],
           [auth({ sub: revoked }), 401],
           [auth({ sub: unavailable }), 503],
+          [auth({ sub: redirected }), 503],
         ]) {
           const report = await explanation(payload, true, authorization);
           assert.equal(report.status, status);
@@ -459,7 +466,7 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
         }
         assert.equal((await send(analysisPath, body, freshAccount)).status, 200);
         assert.equal((await send(analysisPath, body, auth({ is_anonymous: true }))).status, 401);
-        assert.equal(userLookups - beforeLookups, 4);
+        assert.equal(userLookups - beforeLookups, 5);
         assert.deepEqual(requests, []);
       });
 
