@@ -153,6 +153,7 @@ class SessionController extends ChangeNotifier {
   Timer? _uiThrottleTimer;
   DateTime? _lastUiNotificationAt;
   bool _hasPendingUiUpdate = false;
+  bool _drainingSimulatedFrames = false;
   final List<SensorFrame> _frames = <SensorFrame>[];
   List<WalkingSession> _history = <WalkingSession>[];
   DateTime? _startedAt;
@@ -300,18 +301,28 @@ class SessionController extends ChangeNotifier {
     if (_phase != SessionPhase.recording && _phase != SessionPhase.paused) {
       return null;
     }
-    _activeStopwatch.stop();
-    _completedActiveDuration = _activeStopwatch.elapsed;
+    // The simulator acknowledges Stop after delivering its queued frames.
+    _drainingSimulatedFrames =
+        _phase == SessionPhase.recording &&
+        _sensorSource is SimulatedSensorDataSource;
+    if (!_drainingSimulatedFrames) _activeStopwatch.stop();
     _phase = SessionPhase.saving;
     _checkpointTimer?.cancel();
-    await checkpoint();
     _flushUiNotification();
     notifyListeners();
 
     try {
-      await _sensorSource.stop();
-      await _frameSubscription?.cancel();
-      _frameSubscription = null;
+      try {
+        await _sensorSource.stop();
+      } finally {
+        _drainingSimulatedFrames = false;
+        _activeStopwatch.stop();
+        _completedActiveDuration = _activeStopwatch.elapsed;
+        final subscription = _frameSubscription;
+        _frameSubscription = null;
+        await subscription?.cancel();
+        await checkpoint();
+      }
       final endedAt = DateTime.now();
       final startedAt = _startedAt ?? endedAt;
       final calculated = await _analytics.calculateAsync(
@@ -460,7 +471,7 @@ class SessionController extends ChangeNotifier {
     // Stage D: Session controller receives the frame
     _framesReceived++;
 
-    if (_phase != SessionPhase.recording) return;
+    if (_phase != SessionPhase.recording && !_drainingSimulatedFrames) return;
 
     if (frame.isSimulated != _sensorSource.isSimulated ||
         frame.loads.any((v) => !v.isFinite || v < 0 || v > 100) ||
@@ -470,7 +481,7 @@ class SessionController extends ChangeNotifier {
       _rejectedFrames++;
       _errorMessage =
           'Invalid or out-of-order sensor frames were rejected ($_rejectedFrames).';
-      _scheduleUiNotification();
+      if (!_drainingSimulatedFrames) _scheduleUiNotification();
       return;
     }
     // Stage E: Frame is accepted into the active recording buffer
@@ -482,7 +493,7 @@ class SessionController extends ChangeNotifier {
     _currentFrame = stamped;
 
     // Display: Throttle UI listener notifications to prevent widget thrashing
-    _scheduleUiNotification();
+    if (!_drainingSimulatedFrames) _scheduleUiNotification();
   }
 
   void _scheduleUiNotification() {
