@@ -34,3 +34,26 @@ For the default local app omit those defines. The hosted APK stores the Supabase
 2. Request a real Gemini explanation. Record only the result and safe error category. Measure Worker CPU separately from network and wall-clock time.
 3. Check expired/invalid credentials, refresh, sign-out, quota rejection and offline fallback.
 4. Repeat both real operations from an independently installed APK using a second approved account. Run both devices with the user's PC fully off. These checks remain pending until Stage 4B.
+
+## Staging email-code confirmation
+
+The staging Worker serves `GET /auth/confirm` when `SUPABASE_PUBLISHABLE_KEY`
+contains the staging project's publishable client key. Keep the signup email
+confirmation requirement enabled. In **Authentication → URL Configuration**,
+set **Site URL** to the exact staging HTTPS origin plus `/auth/confirm`.
+
+In **Authentication → Email Templates → Confirm sign up**, use this body:
+
+```html
+<h2>Confirm your SmartSol email</h2>
+<p>Your confirmation code is <strong>{{ .Token }}</strong>.</p>
+<p><a href="{{ .SiteURL }}">Open the SmartSol confirmation page</a>.</p>
+<p>Enter the email address you signed up with and the code above. Then return to SmartSol and sign in.</p>
+<p>If you did not request a SmartSol account, ignore this message.</p>
+```
+
+The browser submits the address and code directly to the project's Supabase
+verification endpoint when the user presses **Confirm email**. The link does
+not carry a code or confirm an account on its own. Keep previously approved
+staging users on the Worker allowlist. Email confirmation alone does not
+grant access to the protected analysis or Gemini endpoints.

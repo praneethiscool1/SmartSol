@@ -9,10 +9,12 @@ from workers import DurableObject, Request as WorkerRequest, Response, WorkerEnt
 from app.api.routes import get_explanation_provider
 from app.factory import create_app
 from app.services.gemini_worker import WorkerGeminiProvider
+from app.services.signup_confirmation import router as signup_confirmation_router
 from app.services.worker_protection import InvalidRequestBody, WorkerProtection, read_bounded_body
 from app.services.worker_quota import SCHEMA, reserve_in_storage, reserve_quota
 
 app = create_app(expose_docs=False)
+app.include_router(signup_confirmation_router)
 
 
 async def worker_provider(request: Request):

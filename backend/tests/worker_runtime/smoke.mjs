@@ -11,7 +11,7 @@ const origin = "http://127.0.0.1:8787";
 const analysisPath = "/api/v1/analyze-session";
 const explanationPath = "/api/v1/ai/explain-session";
 const bodyLimit = 16 * 1024;
-const issuer = "https://smoke.invalid/auth/v1";
+const issuer = "https://smartsol-smoke.supabase.co/auth/v1";
 const kid = "runtime-smoke";
 const makeKey = () => generateKeyPairSync("ec", { namedCurve: "P-256" });
 const oldKey = makeKey();
@@ -71,6 +71,7 @@ const config = {
     GEMINI_MODEL: model,
     GEMINI_THINKING_LEVEL: thinkingLevel,
     AUTH_ISSUER: issuer,
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_runtime_synthetic_key",
     AUTH_PUBLIC_JWKS: jwks(publicJwk(oldKey, kid), rotated),
     AUTH_ALLOWED_SUBJECTS: subject,
   },
@@ -200,6 +201,18 @@ test("SmartSol serves requests through workerd/Pyodide", async (t) => {
       }));
       assert.equal(explain.status, 503);
       assert.match((await explain.json()).detail, /not configured/);
+    });
+
+    await t.test("serves an email code form without exposing or granting backend access", async () => {
+      const page = await fetch(origin + "/auth/confirm");
+      assert.equal(page.status, 200);
+      assert.equal(page.headers.get("cache-control"), "no-store");
+      assert.match(page.headers.get("content-security-policy"), /form-action 'none'/);
+      const html = await page.text();
+      assert.match(html, /Confirm your SmartSol email/);
+      assert.match(html, /data-verify="https:\/\/smartsol-smoke\.supabase\.co\/auth\/v1\/verify"/);
+      assert.equal(html.includes("local-synthetic-fixture"), false);
+      assert.equal((await fetch(origin + "/auth/confirm", { method: "POST" })).status, 405);
     });
 
     await t.test("rejects invalid claims and accepts the overlapping rotation key", async () => {
