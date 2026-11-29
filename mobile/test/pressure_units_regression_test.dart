@@ -74,7 +74,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Pressure (kPa, demo scale)'), findsOneWidget);
+      expect(find.text('Simulated pressure (kPa)'), findsOneWidget);
       expect(find.text('0'), findsOneWidget);
       expect(find.text('100'), findsOneWidget);
       expect(find.text('200'), findsOneWidget);

@@ -77,3 +77,22 @@ This policy applies to any verified account in the project's Auth directory.
 The APK carries no special proof of membership. The previous tester list is
 retained for rollback. Set `AUTH_ACCESS_MODE` back to `approved_testers` to
 restore UID-based access without rebuilding the APK.
+
+
+### Self-service enrollment check
+
+In Supabase, open **Authentication > Emails > SMTP Settings**. Enable custom
+SMTP using the host, port and credentials from the team's approved transactional
+email provider and a verified sender. Enter the credentials only in Supabase.
+Set up sender DNS as required by the provider. Keep **Confirm email** enabled.
+The default **Confirm sign up** template is sufficient for the link flow when
+the Site URL points to the hosted SmartSol **/auth/confirm** page. Use the newest
+email when checking redirects.
+
+Use an inbox outside the Supabase organization and a fresh app install. Verify
+that the account cannot sign in until it confirms the email, then sign in and
+complete hosted analysis and optional Gemini with their respective consents
+while the development laptop is switched off. Use a simulated session. If cloud
+requests return an access error after sign-in, check the live Worker's access
+mode. The repository's conservative **approved_testers** default must be
+overridden to **verified_email** for self-service staging.

@@ -204,8 +204,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
               child: Text(
                 '${formatDuration(widget.session.activeDuration)} of walking • '
                 '${widget.session.metrics.estimatedSteps} estimated steps • '
-                'peak pressure ${formatPressure(widget.session.metrics.peakLoad)}'
-                '${widget.session.isSimulated ? " (demo — simulated pressure)" : " (not calibrated)"}',
+                '${widget.session.isSimulated ? "Simulated peak pressure" : "Peak load"} '
+                '${formatSessionPressure(widget.session.metrics.peakLoad, isSimulated: widget.session.isSimulated)}',
               ),
             ),
             const SizedBox(height: 14),
@@ -228,13 +228,15 @@ class _AiReportScreenState extends State<AiReportScreen> {
                           onPressed: _analysing || _explaining
                               ? null
                               : () async {
+                                  final previousUser = account.userId;
                                   await showDialog<void>(
                                     context: context,
                                     barrierDismissible: false,
                                     builder: (_) =>
                                         HostedAccountDialog(account: account),
                                   );
-                                  if (mounted) {
+                                  if (mounted &&
+                                      previousUser != account.userId) {
                                     setState(() {
                                       _consent = false;
                                       _geminiConsent = false;
@@ -352,6 +354,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
+              const Text('SmartSol cloud analysis'),
+              const SizedBox(height: 8),
               _MessageCard(
                 title:
                     'Status: ${reportStatusLabel(_analysis!.assessmentStatus)}',
@@ -407,7 +411,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
                       'Engine: SmartSol rule engine (available with or without Gemini). No trained ML model is available.\n'
                       '${widget.session.metrics.sampleCount} frames • ${widget.session.metrics.gaitAnalysis.cycleCount} candidate loading cycles\n'
                       '${_analysis == null ? "" : "Source: ${_analysis!.dataSource.replaceAll('_', ' ')}\nProvenance: ${_analysis!.provenance}\nModel status: ${_analysis!.modelStatus.replaceAll('_', ' ')}\n"}'
-                      'Values: simulated kPa (demo scale: 100 index points = 400 kPa); no physical calibration is applied.',
+                      '${widget.session.isSimulated ? "Values: simulated kPa (100 index points = 400 demo kPa)." : "Values: normalized load index out of 100. No pressure calibration."}',
                     ),
                   ),
                 ],

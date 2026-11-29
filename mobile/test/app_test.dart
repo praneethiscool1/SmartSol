@@ -20,7 +20,7 @@ void main() {
     );
     expect(find.text('Simulator connected'), findsOneWidget);
     expect(
-      find.text('Precision gait & plantar load monitoring'),
+      find.text('Explore eight zones of foot load'),
       findsOneWidget,
     );
   });

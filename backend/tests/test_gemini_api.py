@@ -182,4 +182,5 @@ def test_prompt_gemini_kpa_contract() -> None:
     assert "zone_average_demo_kpa" in prompt
     assert "simulated demo kPa" in prompt
     assert "call any value high, low, safe or unsafe" in prompt
-    assert "100-120 spm" in prompt
+    assert "100-120 spm" not in prompt
+    assert "Avoid comparisons with population ranges" in prompt

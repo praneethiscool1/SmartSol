@@ -23,6 +23,10 @@ double indexToKpa(double index) => index * kpaPerIndex;
 
 double kpaToIndex(double kpa) => kpa / kpaPerIndex;
 
+/// Formats a stored session value without applying the demo scale to physical data.
+String formatSessionPressure(double index, {required bool isSimulated}) =>
+    isSimulated ? formatPressure(index) : '${index.round()}/100 load index';
+
 /// "284 kPa" from an internal index.
 String formatPressure(double index) => '${indexToKpa(index).round()} kPa';
 

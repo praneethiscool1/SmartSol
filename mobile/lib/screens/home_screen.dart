@@ -4,6 +4,7 @@ import '../controllers/session_controller.dart';
 import '../models/personal_baseline.dart';
 import '../models/sensor_zone.dart';
 import '../models/walking_session.dart';
+import '../services/demo_sensor_data_source.dart';
 import '../services/personal_baseline_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
@@ -108,7 +109,7 @@ class HomeScreen extends StatelessWidget {
                       Text(
                         latest != null
                             ? 'Last demo: ${formatSessionDate(latest.startedAt)}'
-                            : 'Precision gait & plantar load monitoring',
+                            : 'Explore eight zones of foot load',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -128,6 +129,16 @@ class HomeScreen extends StatelessWidget {
               onOpenLiveSession: onOpenLiveSession,
             ),
             const SizedBox(height: 20),
+
+            OutlinedButton.icon(
+              onPressed: () async {
+                final example = await buildExampleSession();
+                if (context.mounted) await onOpenSession(example);
+              },
+              icon: const Icon(Icons.play_circle_outline),
+              label: const Text('Try an example'),
+            ),
+            const SizedBox(height: 12),
 
             // Key Metrics Overview (3 metrics)
             Row(

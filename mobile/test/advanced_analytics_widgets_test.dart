@@ -77,9 +77,7 @@ void main() {
       // Verify header and disclaimer
       expect(find.text('Eight-zone loading distribution'), findsOneWidget);
       expect(
-        find.text(
-          'Peak pressure per zone in kPa. Simulated demo values are approximate, not calibrated measurements.',
-        ),
+        find.text('Simulated peak pressure per zone (kPa).'),
         findsOneWidget,
       );
 
@@ -459,7 +457,7 @@ void main() {
           150,
         );
         expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
-        expect(find.text('Peak Pressure Map'), findsOneWidget);
+        expect(find.text('Foot load map'), findsOneWidget);
 
         // Bring the toggle into view before interacting with it.
         await tester.scrollUntilVisible(find.text('Trajectory'), 100);
@@ -467,7 +465,7 @@ void main() {
         await tester.tap(find.text('Trajectory'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Estimated Centre of Load (CoL)'), findsOneWidget);
+        expect(find.text('Estimated load path'), findsOneWidget);
         expect(find.text('Heel contact (Start)'), findsOneWidget);
         expect(find.text('Toe-off (End)'), findsOneWidget);
         expect(

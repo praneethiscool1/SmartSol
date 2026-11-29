@@ -263,7 +263,7 @@ void main() {
       await tester.tap(find.text('Run local packet check'));
       await tester.pump();
       expect(
-        find.textContaining('3 accepted · 1 missing · 2 rejected'),
+        find.textContaining('3 accepted, 1 missing, 2 rejected'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

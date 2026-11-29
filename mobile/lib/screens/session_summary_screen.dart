@@ -8,6 +8,7 @@ import '../models/walking_session.dart';
 import '../services/backend_gateway.dart';
 import '../services/centre_of_load_service.dart';
 import '../services/personal_baseline_service.dart';
+import '../services/demo_sensor_data_source.dart';
 import '../services/session_export_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
@@ -62,16 +63,14 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   @override
   void didUpdateWidget(covariant SessionSummaryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.session.id != widget.session.id) {
+    if (!identical(oldWidget.session, widget.session)) {
       _computeAggregates();
     }
   }
 
   void _computeAggregates() {
     final session = widget.session;
-    // Peak load per zone: the figure healthy-gait references report
-    // (session averages include the swing phase and would look unrealistically
-    // low).
+    // Use each zone's peak so short loading events are visible on the map.
     _averageLoads = SensorZone.values
         .map((z) => (session.metrics.maximumByZone[z] ?? 0.0).clamp(0.0, 100.0))
         .toList(growable: false);
@@ -396,7 +395,24 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     );
   }
 
-  void _showComparePicker() {
+  bool get _isExample =>
+      widget.session.context['scenario'] == exampleScenarioKey;
+
+  Future<void> _showComparePicker() async {
+    if (_isExample) {
+      final other = await buildExampleSession(alternate: true);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SessionComparisonScreen(
+            sessionA: widget.session,
+            sessionB: other,
+            history: const <WalkingSession>[],
+          ),
+        ),
+      );
+      return;
+    }
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final otherSessions = widget.controller.history
@@ -555,10 +571,12 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: <Widget>[
-            const DemoBanner(compact: true),
+            if (session.isSimulated) const DemoBanner(compact: true),
             const SizedBox(height: 18),
             Text(
-              formatSessionDate(session.startedAt),
+              _isExample
+                  ? 'Example walking report'
+                  : formatSessionDate(session.startedAt),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
@@ -628,9 +646,14 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
               runSpacing: 10,
               children: <Widget>[
                 _MetricCard(
-                  label: 'Peak load',
-                  value: formatPressure(metrics.peakLoad),
-                  subtitle: pressureBand(metrics.peakLoad),
+                  label: session.isSimulated
+                      ? 'Simulated peak pressure'
+                      : 'Peak load',
+                  value: formatSessionPressure(
+                    metrics.peakLoad,
+                    isSimulated: session.isSimulated,
+                  ),
+                  subtitle: session.isSimulated ? 'Demo scale' : 'Uncalibrated',
                   icon: Icons.compress,
                 ),
                 _MetricCard(
@@ -682,15 +705,17 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                       children: <Widget>[
                         Text(
                           _plantarMode == PlantarDisplayMode.heatmap
-                              ? 'Peak Pressure Map'
-                              : 'Estimated Centre of Load (CoL)',
+                              ? 'Foot load map'
+                              : 'Estimated load path',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
                           _plantarMode == PlantarDisplayMode.heatmap
-                              ? 'Highest pressure reached in each foot zone (kPa)'
+                              ? (session.isSimulated
+                                    ? 'Simulated peak pressure by zone (kPa)'
+                                    : 'Peak load index by zone')
                               : 'Stance progression trajectory',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
@@ -744,6 +769,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                             showTrajectory:
                                 _plantarMode == PlantarDisplayMode.trajectory,
                             showHeatmap: true,
+                            showValues: session.isSimulated,
                           ),
                         ),
                       ),
@@ -845,14 +871,16 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                       ),
                     ] else ...<Widget>[
                       Text(
-                        'Number in each zone = peak pressure in kPa (simulated demo values, approximate). Colours are a display scale, not health thresholds.',
+                        session.isSimulated
+                            ? 'Numbers show approximate simulated peak pressure. Colours show relative load.'
+                            : 'Colours show relative load on a 0-100 scale.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: 11.5,
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const PressureLegend(),
+                      PressureLegend(isSimulated: session.isSimulated),
                     ],
                   ],
                 ),
@@ -861,7 +889,10 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             const SizedBox(height: 20),
 
             // ─── 2. EIGHT-ZONE LOADING DISTRIBUTION CARD ───────────────
-            ZoneDistributionCard(averageByZone: metrics.maximumByZone),
+            ZoneDistributionCard(
+              averageByZone: metrics.maximumByZone,
+              isSimulated: session.isSimulated,
+            ),
             const SizedBox(height: 20),
 
             // ─── 3. GAIT PHASE BREAKDOWN CARD ──────────────────────────
@@ -919,7 +950,9 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                     SessionChart(frames: session.frames, zone: _selectedZone),
                     const SizedBox(height: 6),
                     Text(
-                      'Pressure over time in kPa (simulated demo values are approximate).',
+                      session.isSimulated
+                          ? 'Simulated pressure over time (kPa).'
+                          : 'Load index over time (0-100).',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                         fontSize: 11.5,
@@ -953,7 +986,10 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                       (entry) => ListTile(
                         title: Text(entry.key),
                         trailing: Text(
-                          formatPressure(entry.value),
+                          formatSessionPressure(
+                            entry.value,
+                            isSimulated: session.isSimulated,
+                          ),
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),

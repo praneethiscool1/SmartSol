@@ -12,11 +12,13 @@ class ZoneDistributionCard extends StatefulWidget {
     super.key,
     required this.averageByZone,
     this.initialViewMode = ZoneDistributionViewMode.bars,
+    this.isSimulated = true,
   });
 
   /// Load indices (0–100, shown to the user as demo kPa) keyed by
   /// [SensorZone]. Callers should pass per-zone PEAKS, not session averages.
   final Map<SensorZone, double> averageByZone;
+  final bool isSimulated;
 
   /// Default view mode when rendered.
   final ZoneDistributionViewMode initialViewMode;
@@ -179,7 +181,10 @@ class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  formatPressure(loadVal),
+                                  formatSessionPressure(
+                                    loadVal,
+                                    isSimulated: widget.isSimulated,
+                                  ),
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     fontWeight: FontWeight.w700,
                                     fontFamily: 'monospace',
@@ -216,13 +221,14 @@ class _ZoneDistributionCardState extends State<ZoneDistributionCard> {
                     loads: loads,
                     showTrajectory: false,
                     showHeatmap: true,
+                    showValues: widget.isSimulated,
                   ),
                 ),
               ),
 
             const SizedBox(height: 12),
             Text(
-              'Peak pressure per zone in kPa. Simulated demo values are approximate, not calibrated measurements.',
+              widget.isSimulated ? 'Simulated peak pressure per zone (kPa).' : 'Peak load index per zone (0-100). No pressure calibration.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 11.5,

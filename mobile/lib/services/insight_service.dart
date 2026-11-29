@@ -43,7 +43,7 @@ class InsightService {
         Insight(
           title: 'Regional pattern',
           message:
-              '${strongest.label} had the highest average load (${formatPressure(load)}).',
+              '${strongest.label} had the highest average load (${formatSessionPressure(load, isSimulated: metrics.gaitAnalysis.isSimulated)}).',
         ),
       );
     }
