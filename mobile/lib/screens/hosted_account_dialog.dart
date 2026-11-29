@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/hosted_account.dart';
 
@@ -11,6 +12,9 @@ class HostedAccountDialog extends StatefulWidget {
 }
 
 class _HostedAccountDialogState extends State<HostedAccountDialog> {
+  static const _newPasswordHint =
+      'New accounts need a password with a lowercase letter, an uppercase letter, a number, and a symbol such as !.';
+
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
@@ -49,6 +53,16 @@ class _HostedAccountDialogState extends State<HostedAccountDialog> {
         await widget.account.signIn(_email.text.trim(), _password.text);
       }
       if (mounted) Navigator.of(context).pop();
+    } on AuthWeakPasswordException catch (error) {
+      if (mounted) {
+        setState(() {
+          _message = error.reasons.contains('pwned')
+              ? 'Choose a different, unique password. This password is too common or has appeared in a data breach.'
+              : error.reasons.contains('length')
+              ? 'Choose a longer password.'
+              : 'That password didn’t meet the requirements above.';
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -90,9 +104,18 @@ class _HostedAccountDialogState extends State<HostedAccountDialog> {
                   obscureText: true,
                   decoration: const InputDecoration(labelText: 'Password'),
                 ),
+                const SizedBox(height: 8),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(_newPasswordHint),
+                ),
               ],
               if (_busy) const LinearProgressIndicator(),
-              if (_message case final message?) Text(message),
+              if (_message case final message?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Semantics(liveRegion: true, child: Text(message)),
+                ),
             ],
           ),
         ),

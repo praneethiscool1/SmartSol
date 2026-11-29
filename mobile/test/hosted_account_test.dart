@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:smartsol_mobile/screens/hosted_account_dialog.dart';
 import 'package:smartsol_mobile/services/backend_client.dart';
 import 'package:smartsol_mobile/services/backend_config.dart';
 import 'package:smartsol_mobile/services/hosted_account.dart';
@@ -43,6 +45,46 @@ class FakeAuth extends GoTrueClient {
 }
 
 void main() {
+  testWidgets('signup shows actionable guidance for a rejected password', (
+    tester,
+  ) async {
+    var signups = 0;
+    final auth = GoTrueClient(
+      url: 'https://auth.example.invalid',
+      autoRefreshToken: false,
+      flowType: AuthFlowType.implicit,
+      httpClient: MockClient((request) async {
+        expect(request.url.path, '/signup');
+        signups++;
+        return http.Response(
+          '{"error_code":"weak_password","msg":"private service wording",'
+          '"weak_password":{"reasons":["characters"]}}',
+          422,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: HostedAccountDialog(account: HostedAccount(auth))),
+    );
+    final hint = find.textContaining('a lowercase letter, an uppercase letter');
+    expect(hint, findsOneWidget);
+    await tester.enterText(
+      find.byType(TextField).at(0),
+      'fixture@example.invalid',
+    );
+    await tester.enterText(find.byType(TextField).at(1), 'test123456');
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+    expect(signups, 1);
+    expect(
+      find.text('That password didn’t meet the requirements above.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private service wording'), findsNothing);
+  });
+
   test(
     'expired sessions share one SDK refresh before returning a new token',
     () async {
