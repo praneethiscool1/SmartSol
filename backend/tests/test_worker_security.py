@@ -14,6 +14,11 @@ from cryptography.hazmat.primitives.asymmetric import ec, utils
 from fastapi.testclient import TestClient
 
 from backend.app.factory import create_app
+from backend.app.services.worker_accounts import (
+    AccountVerificationUnavailable,
+    MAX_USER_RESPONSE_BYTES,
+    verify_email_account,
+)
 from backend.app.services.worker_auth import authenticate
 from backend.app.services.worker_protection import WorkerProtection
 from backend.app.services.worker_quota import SCHEMA, reserve_in_storage
@@ -71,17 +76,21 @@ def test_signature_and_subject():
     assert asyncio.run(authenticate(invalid, ISSUER, JWKS, verify)) is None
 
 
-def protected_client(rate_allowed=True):
+def protected_client(rate_allowed=True, *, mode=None, allowed=SUBJECT, account_check=verify_email_account):
     async def check(binding, ip):
         return rate_allowed
 
     async def validate(value, issuer, jwks):
         return await authenticate(value, issuer, jwks, verify)
 
-    protected = WorkerProtection(create_app(), verifier=validate, rate_check=check)
+    protected = WorkerProtection(create_app(), verifier=validate, rate_check=check, account_check=account_check)
 
     async def with_bindings(scope, receive, send):
-        scope["env"] = SimpleNamespace(AUTH_ISSUER=ISSUER, AUTH_PUBLIC_JWKS=JWKS, API_RATE_LIMIT=object())
+        scope["env"] = SimpleNamespace(
+            AUTH_ISSUER=ISSUER, AUTH_PUBLIC_JWKS=JWKS, API_RATE_LIMIT=object(),
+            AUTH_ACCESS_MODE=mode, AUTH_ALLOWED_SUBJECTS=allowed,
+            SUPABASE_PUBLISHABLE_KEY="sb_publishable_synthetic_auth_key",
+        )
         return await protected(scope, receive, send)
 
     return TestClient(with_bindings)
@@ -103,6 +112,62 @@ def test_protected_requests_and_spoofing():
     body.update(session_summary=_payload(source="physical_sensor"), consent_to_cloud_processing=True)
     assert client.post(explanation, headers=headers, json=body).status_code == 403
     assert protected_client(False).post(explanation, json={}).status_code == 429
+
+
+
+def test_missing_allowlist_does_not_grant_access():
+    headers = {"Authorization": f"Bearer {token()}"}
+    assert protected_client(allowed="").post(
+        "/api/v1/analyze-session", headers=headers, json=_payload()
+    ).status_code == 403
+    assert protected_client(mode="typo").post(
+        "/api/v1/analyze-session", headers=headers, json=_payload()
+    ).status_code == 503
+
+
+@pytest.mark.parametrize(("reply_status", "user", "expected"), [
+    (200, {"id": SUBJECT, "email": "fixture@example.invalid",
+           "email_confirmed_at": "2026-11-29T00:00:00Z"}, 200),
+    (200, {"id": SUBJECT, "email": "fixture@example.invalid",
+           "email_confirmed_at": None, "user_metadata": {"email_verified": True}}, 403),
+    (200, {"id": SUBJECT, "email": "", "email_confirmed_at": "2026-11-29T00:00:00Z"}, 403),
+    (200, {"id": "different-user"}, 503),
+    (401, {}, 401),
+    (429, {}, 503),
+    (502, {}, 503),
+])
+def test_verified_email_policy(reply_status, user, expected):
+    bearer = token()
+    lookups = []
+
+    async def fetch(url, key, value):
+        lookups.append(url)
+        assert url == ISSUER + "/user"
+        assert value == bearer
+        assert key == "sb_publishable_synthetic_auth_key"
+        return reply_status, json.dumps(user).encode()
+
+    async def check(env, value, subject):
+        return await verify_email_account(env, value, subject, fetch)
+
+    client = protected_client(mode="verified_email", allowed="", account_check=check)
+    path = "/api/v1/analyze-session"
+    assert client.post(path, headers={"Authorization": "Bearer invalid"}, json=_payload()).status_code == 401
+    assert lookups == []
+    response = client.post(path, headers={"Authorization": f"Bearer {bearer}"}, json=_payload())
+    assert response.status_code == expected
+    assert len(lookups) == 1
+    assert "fixture@example.invalid" not in response.text
+
+
+@pytest.mark.parametrize("data", [b"x" * (MAX_USER_RESPONSE_BYTES + 1), b"invalid"])
+def test_account_verification_rejects_unusable_responses(data):
+    async def fetch(*_):
+        return 200, data
+
+    env = SimpleNamespace(AUTH_ISSUER=ISSUER, SUPABASE_PUBLISHABLE_KEY="sb_publishable_synthetic_auth_key")
+    with pytest.raises(AccountVerificationUnavailable):
+        asyncio.run(verify_email_account(env, token(), SUBJECT, fetch))
 
 
 def test_sliding_global_and_user_quotas():

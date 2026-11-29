@@ -54,6 +54,26 @@ In **Authentication → Email Templates → Confirm sign up**, use this body:
 
 The browser submits the address and code directly to the project's Supabase
 verification endpoint when the user presses **Confirm email**. The link does
-not carry a code or confirm an account on its own. Keep previously approved
-staging users on the Worker allowlist. Email confirmation alone does not
-grant access to the protected analysis or Gemini endpoints.
+not carry a code or confirm an account on its own. In the default
+`approved_testers` mode, separately list approved tester UIDs on the Worker.
+
+## Automatic access for verified accounts
+
+Set the hosted Worker's non-secret `AUTH_ACCESS_MODE` to `verified_email`
+and set `SUPABASE_PUBLISHABLE_KEY` to the project's publishable client key.
+Keep email confirmation enabled and anonymous sign-ins disabled in Supabase.
+Use custom SMTP for confirmation mail to people outside the project team.
+
+For each protected request, the Worker first verifies the existing signed
+JWT. It then asks the configured Supabase Auth project for the signed-in
+user, and checks that the returned user ID matches the token and the account
+has a confirmed email. User-editable metadata does not grant access. The
+lookup receives the signed-in user's token and does not receive any session
+summary. If Supabase cannot verify the account, the request fails closed.
+The existing ingress limits, per-user Gemini limit, shared Gemini limit,
+simulated-data restriction, and separate consent continue to apply.
+
+This policy applies to any verified account in the project's Auth directory.
+The APK carries no special proof of membership. The previous tester list is
+retained for rollback. Set `AUTH_ACCESS_MODE` back to `approved_testers` to
+restore UID-based access without rebuilding the APK.

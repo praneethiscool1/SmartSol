@@ -18,6 +18,9 @@ const makeKey = () => generateKeyPairSync("ec", { namedCurve: "P-256" });
 const oldKey = makeKey();
 const nextKey = makeKey();
 const subject = randomUUID();
+const unverified = randomUUID();
+const revoked = randomUUID();
+const unavailable = randomUUID();
 const rotatedKid = "runtime-rotated";
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -87,6 +90,7 @@ const mockConfig = {
   ratelimits,
   vars: {
     ...config.vars,
+    AUTH_ACCESS_MODE: "verified_email",
     AUTH_ALLOWED_SUBJECTS: "",
     GEMINI_API_KEY: "local-synthetic-fixture",
     GEMINI_REQUEST_TIMEOUT_SECONDS: "2",
@@ -342,8 +346,25 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
   const cancelled = [];
   const invalid = [];
   const completedBeforeClose = [];
+  let userLookups = 0;
   const mock = createServer(async (req, res) => {
     try {
+      if (req.url === "/auth/v1/user") {
+        assert.equal(req.method, "GET");
+        assert.equal(req.headers.apikey, "sb_publishable_runtime_synthetic_key");
+        assert.equal(req.headers["content-length"], undefined);
+        const claims = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url"));
+        userLookups++;
+        const status = claims.sub === revoked ? 401 : claims.sub === unavailable ? 502 : 200;
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          id: claims.sub,
+          email: "synthetic@example.invalid",
+          email_confirmed_at: claims.sub === unverified ? null : "2026-11-29T00:00:00Z",
+          user_metadata: { email_verified: true },
+        }));
+        return;
+      }
       assert.equal(req.url, "/v1/interactions");
       assert.equal(req.method, "POST");
       assert.equal(req.headers["x-goog-api-key"], "local-synthetic-fixture");
@@ -424,6 +445,24 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
   await once(mock, "listening");
   try {
     await withWorker("runtime-gemini.json", async () => {
+      await t.test("approves confirmed accounts absent from the list and rejects others before Gemini", async () => {
+        const freshAccount = auth({ sub: randomUUID() });
+        const beforeLookups = userLookups;
+        for (const [authorization, status] of [
+          [auth({ sub: unverified }), 403],
+          [auth({ sub: revoked }), 401],
+          [auth({ sub: unavailable }), 503],
+        ]) {
+          const report = await explanation(payload, true, authorization);
+          assert.equal(report.status, status);
+          assert.equal((await report.text()).includes("synthetic@example.invalid"), false);
+        }
+        assert.equal((await send(analysisPath, body, freshAccount)).status, 200);
+        assert.equal((await send(analysisPath, body, auth({ is_anonymous: true }))).status, 401);
+        assert.equal(userLookups - beforeLookups, 4);
+        assert.deepEqual(requests, []);
+      });
+
       await t.test("checks consent, provenance, and schema before sending anything", async () => {
         for (const [session, cloud, expected] of [
           [{ ...payload, consent_to_transmit: false }, true, 403],
