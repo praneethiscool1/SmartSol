@@ -69,6 +69,11 @@ void main() {
       MaterialApp(home: HostedAccountDialog(account: HostedAccount(auth))),
     );
     final hint = find.textContaining('a lowercase letter, an uppercase letter');
+    expect(find.byType(TextField), findsNothing);
+    expect(hint, findsNothing);
+    expect(find.text('Sign in to an existing account'), findsOneWidget);
+    await tester.tap(find.text('Register a new account'));
+    await tester.pumpAndSettle();
     expect(hint, findsOneWidget);
     await tester.enterText(
       find.byType(TextField).at(0),
@@ -83,6 +88,105 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('private service wording'), findsNothing);
+  });
+
+  testWidgets('existing users can sign in without registration rules', (
+    tester,
+  ) async {
+    final session = sessionExpiringIn(1800);
+    var calls = 0;
+    final auth = GoTrueClient(
+      url: 'https://auth.example.invalid',
+      autoRefreshToken: false,
+      flowType: AuthFlowType.implicit,
+      httpClient: MockClient((request) async {
+        calls++;
+        expect(request.url.path, '/token');
+        expect(request.url.queryParameters['grant_type'], 'password');
+        expect(jsonDecode(request.body)['password'], 'existing-test-password');
+        return http.Response(
+          jsonEncode(session.toJson()),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(auth.dispose);
+    await _openAccountDialog(tester, auth);
+    await tester.tap(find.text('Sign in to an existing account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Password requirements'), findsNothing);
+    await tester.enterText(
+      find.byType(TextField).first,
+      'fixture@example.invalid',
+    );
+    await tester.enterText(
+      find.byType(TextField).last,
+      'existing-test-password',
+    );
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).obscureText,
+      isFalse,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(find.byType(HostedAccountDialog), findsNothing);
+  });
+
+  testWidgets('registration confirmation routes back to a clean sign-in form', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(360, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final auth = GoTrueClient(
+      url: 'https://auth.example.invalid',
+      autoRefreshToken: false,
+      flowType: AuthFlowType.implicit,
+      httpClient: MockClient((request) async {
+        expect(request.url.path, '/signup');
+        return http.Response(
+          '{"id":"synthetic-user","created_at":"","email":"fixture@example.invalid"}',
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(auth.dispose);
+    await _openAccountDialog(tester, auth);
+    await tester.tap(find.text('Register a new account'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.enterText(
+      find.byType(TextField).first,
+      'fixture@example.invalid',
+    );
+    await tester.enterText(find.byType(TextField).last, 'Registration1!');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check your email'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Go to sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Password requirements'), findsNothing);
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller?.text,
+      'fixture@example.invalid',
+    );
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller?.text,
+      isEmpty,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Register a new account'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test(
@@ -197,4 +301,25 @@ void main() {
       throwsA(isA<BackendConnectionException>()),
     );
   });
+}
+
+Future<void> _openAccountDialog(WidgetTester tester, GoTrueClient auth) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => HostedAccountDialog(account: HostedAccount(auth)),
+            ),
+            child: const Text('Open account dialog'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open account dialog'));
+  await tester.pumpAndSettle();
 }
