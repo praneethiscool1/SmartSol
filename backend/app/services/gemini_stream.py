@@ -47,6 +47,19 @@ class GeminiReportStream:
                     return output
         return None
 
+    @property
+    def output_state(self):
+        if not self._output_steps:
+            return "none"
+        return "partial" if self._open_steps else "finished"
+
+    def finished_output(self):
+        # step.stop explicitly closes the model output, independently of the
+        # later interaction.completed event that normally carries usage.
+        if self.output_state != "finished" or self._pending or self._event_data:
+            return None
+        return "".join(part for parts in self._output_steps.values() for part in parts)
+
     def _process(self, event, raw):
         kind = event["event_type"]
         if kind == "error":

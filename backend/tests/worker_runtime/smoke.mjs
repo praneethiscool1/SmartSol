@@ -426,6 +426,13 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
         res.end(frames); // A valid draft without a terminal event must be rejected.
         return;
       }
+      if (scenario === 36) {
+        res.on("close", () => {
+          if (!res.writableEnded) cancelled.push(scenario);
+        });
+        res.write(frames); // Full output closed by Gemini while the terminal event stalls.
+        return;
+      }
       if (scenario === 35) {
         res.end(event("error", { error: { code: "rate_limit_error", message: "private-fixture-marker" } }));
         return;
@@ -510,7 +517,12 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
         }
         for (let i = 0; i < 25 && !cancelled.length; i += 1) await delay(100);
         assert.deepEqual(cancelled, [34]);
-        assert.deepEqual(requests, [8, 30, 31, 32, 33, 34, 35]);
+        const recovered = await explanation({ ...payload, session_duration_seconds: 36 });
+        assert.equal(recovered.status, 200);
+        assert.equal((await recovered.json()).generation_status, "generated");
+        for (let i = 0; i < 25 && !cancelled.includes(36); i += 1) await delay(100);
+        assert.deepEqual(cancelled, [34, 36]);
+        assert.deepEqual(requests, [8, 30, 31, 32, 33, 34, 35, 36]);
       });
     });
 

@@ -187,6 +187,23 @@ def test_worker_distinguishes_timeout_before_and_after_response_headers(caplog, 
 
 
 
+@pytest.mark.parametrize(("output", "expected"), [
+    (json.dumps(_draft()), 200),
+    ('{"unexpected":"private incomplete output"}', 504),
+    (None, 504),
+])
+def test_worker_recovers_only_a_valid_closed_step_after_timeout(caplog, output, expected):
+    caplog.set_level("INFO")
+    client, calls = setup(GeminiFetchTimeout(200, output=output, output_state="finished"))
+    response = explain(client)
+    assert response.status_code == expected
+    assert len(calls) == 1
+    assert "private incomplete output" not in caplog.text
+    if expected == 200:
+        assert response.json()["generation_status"] == "generated"
+        assert "outcome=recovered_closed_step" in caplog.text
+
+
 def test_gemini_stream_waits_for_completion_and_handles_split_utf8():
     def event(kind, **fields):
         data = json.dumps({"event_type": kind, **fields}, ensure_ascii=False)
@@ -198,7 +215,12 @@ def test_gemini_stream_waits_for_completion_and_handles_split_utf8():
     delta = event("step.delta", index=1, delta={"type": "text", "text": draft})
     split = delta.index("é".encode()) + 1
     assert stream.feed(start + delta[:split]) is None
-    assert stream.feed(delta[split:] + event("step.stop", index=1)) is None
+    assert stream.finished_output() is None
+    assert stream.feed(delta[split:]) is None
+    assert stream.output_state == "partial"
+    assert stream.finished_output() is None
+    assert stream.feed(event("step.stop", index=1)) is None
+    assert stream.finished_output() == draft
     assert stream.feed(event("interaction.completed", interaction={"status": "completed"})) == draft
 
 

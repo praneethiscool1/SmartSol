@@ -64,11 +64,19 @@ class HomeScreen extends StatelessWidget {
                   ) /
                   totalSessions;
 
-        // Baseline computation
         const baselineService = PersonalBaselineService();
-        final baseline = latest == null
-            ? baselineService.build(sessions, isSimulated: true)
-            : baselineService.progressFor(latest, sessions);
+        final baselineByDemo = {
+          for (final demo in DemoScenario.walkingChoices)
+            demo: baselineService.build(
+              sessions.where(
+                (session) =>
+                    (session.context['scenario'] ?? 'steady') == demo.name &&
+                    (session.context['task'] ?? 'Walking demo') ==
+                        'Walking demo',
+              ),
+              isSimulated: true,
+            ),
+        };
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -172,7 +180,7 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 20),
 
             // Personal Baseline Section
-            _PersonalBaselineCard(baseline: baseline),
+            _PersonalBaselineCard(baselines: baselineByDemo),
             const SizedBox(height: 24),
 
             // Recent Session Activity
@@ -564,68 +572,48 @@ class _StatMetricTile extends StatelessWidget {
 }
 
 class _PersonalBaselineCard extends StatelessWidget {
-  const _PersonalBaselineCard({required this.baseline});
+  const _PersonalBaselineCard({required this.baselines});
 
-  final PersonalBaseline baseline;
+  final Map<DemoScenario, PersonalBaseline> baselines;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final semantic = context.semanticColors;
-
-    final isEstablished = baseline.isEstablished;
-    final count = baseline.sessionCount;
-    final requiredCount = baseline.requiredSessionCount;
-    final meanMetric = baseline.metrics['Mean load index'];
-
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(
-                  isEstablished
-                      ? Icons.verified_outlined
-                      : Icons.pending_actions_outlined,
-                  size: 20,
-                  color: isEstablished
-                      ? semantic.successColor
-                      : colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    isEstablished
-                        ? 'Personal baseline established'
-                        : 'Establishing personal baseline ($count/$requiredCount)',
-                    style: theme.textTheme.titleSmall,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
+          children: [
             Text(
-              isEstablished
-                  ? 'Your baseline reference is established from $count simulated sessions (demo kPa scale). Baseline mean pressure: ${meanMetric != null ? formatPressure(meanMetric.mean) : '—'}.'
-                  : 'Record $requiredCount valid sessions using the same walking demo to build your baseline.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              'Personal baseline by demo',
+              style: theme.textTheme.titleSmall,
             ),
-            if (!isEstablished) ...<Widget>[
-              const SizedBox(height: 10),
-              ClipRRect(
+            const SizedBox(height: 6),
+            const Text(
+              'Each demo builds its own baseline from five valid recordings.',
+            ),
+            for (final entry in baselines.entries) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: Text(entry.key.label)),
+                  Text(
+                    entry.value.isEstablished
+                        ? 'Ready'
+                        : '${entry.value.sessionCount}/${entry.value.requiredSessionCount}',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(
+                value:
+                    (entry.value.sessionCount /
+                            entry.value.requiredSessionCount)
+                        .clamp(0.0, 1.0),
+                minHeight: 5,
                 borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: (count / requiredCount).clamp(0.0, 1.0),
-                  minHeight: 6,
-                  backgroundColor: colorScheme.surfaceContainerHigh,
-                  color: colorScheme.primary,
-                ),
+                semanticsLabel: entry.key.label,
               ),
             ],
           ],

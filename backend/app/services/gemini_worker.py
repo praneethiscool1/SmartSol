@@ -66,8 +66,10 @@ QUALITY_FLAGS = frozenset({
 
 
 class GeminiFetchTimeout(TimeoutError):
-    def __init__(self, status):
+    def __init__(self, status, *, output=None, output_state="none"):
         self.status = status
+        self.output = output
+        self.output_state = output_state
 
 
 def classify_upstream_error(data):
@@ -104,6 +106,7 @@ async def fetch_interaction(url, headers, body, timeout):
     controller = AbortController.new()
     reader = None
     status = None
+    stream = None
     deadline = asyncio.timeout(timeout)
     options = to_js(
         {"method": "POST", "headers": headers, "body": body,
@@ -143,7 +146,11 @@ async def fetch_interaction(url, headers, body, timeout):
         if deadline.expired():
             if status is not None and status != 200:
                 return status, b""
-            raise GeminiFetchTimeout(status) from None
+            raise GeminiFetchTimeout(
+                status,
+                output=stream.finished_output() if stream is not None else None,
+                output_state=stream.output_state if stream is not None else "none",
+            ) from None
         raise
     finally:
         # Abort pending native reads before releasing the lock. Cleanup must
@@ -206,7 +213,11 @@ class WorkerGeminiProvider:
             sanitized_analysis = SessionAnalysisService().analyze(summary)
         body = json.dumps({
             "model": self._model,
-            "input": build_prompt(safe_payload(summary, sanitized_analysis)),
+            "input": (
+                "Write a concise report. Use one short sentence per explanation "
+                "and at most two items in each list. Keep every required JSON field.\n"
+                + build_prompt(safe_payload(summary, sanitized_analysis))
+            ),
             "store": False,
             "stream": True,
             "generation_config": {
@@ -227,6 +238,7 @@ class WorkerGeminiProvider:
             LOGGER.warning("SmartSol Gemini quota=denied")
             raise
 
+        recovered_draft = None
         try:
             status, data = await self._fetch(INTERACTIONS_URL, {
                 "x-goog-api-key": self._key,
@@ -234,13 +246,25 @@ class WorkerGeminiProvider:
                 "accept": "text/event-stream",
             }, body, timeout)
         except TimeoutError as error:
-            received_status = error.status if isinstance(error, GeminiFetchTimeout) else None
-            LOGGER.warning(
-                "SmartSol Gemini quota=reserved outcome=timeout stage=%s upstream_http=%s",
-                "response_body" if received_status is not None else "response_headers",
-                received_status if received_status is not None else "unknown",
-            )
-            raise GeminiTimeoutError("Gemini request timed out.") from None
+            fetch_timeout = error if isinstance(error, GeminiFetchTimeout) else None
+            received_status = fetch_timeout.status if fetch_timeout is not None else None
+            if received_status == 200 and fetch_timeout.output is not None:
+                try:
+                    # Recover only an exact, schema-valid JSON document from a
+                    # closed output step. Partial or wrapped output stays a 504.
+                    recovered_draft = GeminiExplanationDraft.model_validate_json(fetch_timeout.output)
+                except (ValueError, TypeError, RecursionError):
+                    pass
+            if recovered_draft is None:
+                LOGGER.warning(
+                    "SmartSol Gemini quota=reserved outcome=timeout stage=%s upstream_http=%s output_state=%s",
+                    "response_body" if received_status is not None else "response_headers",
+                    received_status if received_status is not None else "unknown",
+                    fetch_timeout.output_state if fetch_timeout is not None else "none",
+                )
+                raise GeminiTimeoutError("Gemini request timed out.") from None
+            LOGGER.info("SmartSol Gemini quota=reserved upstream_http=200 outcome=recovered_closed_step")
+            status, data = 200, ''
         except GeminiStreamProviderError as error:
             code, reason = classify_upstream_error(error.payload)
             LOGGER.warning(
@@ -277,7 +301,7 @@ class WorkerGeminiProvider:
                 stage = "output_envelope"
                 output = final_output_text(interaction)
             stage = "draft_validation"
-            draft = GeminiExplanationDraft.model_validate_json(_extract_json_text(output))
+            draft = recovered_draft or GeminiExplanationDraft.model_validate_json(_extract_json_text(output))
         except (ValueError, TypeError, KeyError, RecursionError):
             LOGGER.warning("SmartSol Gemini quota=reserved upstream_http=200 invalid=%s", stage)
             raise GeminiProviderError("Gemini returned an invalid explanation.") from None
