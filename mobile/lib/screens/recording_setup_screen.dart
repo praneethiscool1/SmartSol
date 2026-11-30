@@ -12,8 +12,6 @@ class RecordingSetupScreen extends StatefulWidget {
 
 class _RecordingSetupScreenState extends State<RecordingSetupScreen> {
   DemoScenario _scenario = DemoScenario.steady;
-  String _footwear = 'Not specified';
-  String _surface = 'Not specified';
   bool _busy = false;
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -33,11 +31,9 @@ class _RecordingSetupScreenState extends State<RecordingSetupScreen> {
         DropdownButtonFormField<DemoScenario>(
           initialValue: _scenario,
           isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Demonstration scenario',
-          ),
+          decoration: const InputDecoration(labelText: 'Choose a walking demo'),
           items: [
-            for (final scenario in DemoScenario.values)
+            for (final scenario in DemoScenario.walkingChoices)
               DropdownMenuItem(value: scenario, child: Text(scenario.label)),
           ],
           onChanged: _busy ? null : (v) => setState(() => _scenario = v!),
@@ -46,48 +42,13 @@ class _RecordingSetupScreenState extends State<RecordingSetupScreen> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(_scenario.description),
         ),
-        DropdownButtonFormField<String>(
-          initialValue: _footwear,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Footwear context (optional)',
-          ),
-          items: [
-            for (final value in [
-              'Not specified',
-              'Shoes A',
-              'Shoes B',
-              'Barefoot',
-            ])
-              DropdownMenuItem(value: value, child: Text(value)),
-          ],
-          onChanged: _busy ? null : (v) => setState(() => _footwear = v!),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: _surface,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Surface context (optional)',
-          ),
-          items: [
-            for (final value in [
-              'Not specified',
-              'Indoor level',
-              'Outdoor level',
-              'Treadmill',
-            ])
-              DropdownMenuItem(value: value, child: Text(value)),
-          ],
-          onChanged: _busy ? null : (v) => setState(() => _surface = v!),
-        ),
         const SizedBox(height: 16),
         const Text(
           'For a useful demo, record 20–30 seconds. Keep the app visible; it pauses when backgrounded. Recovery checkpoints are saved every five seconds.',
         ),
         const SizedBox(height: 12),
         const Text(
-          'Personal comparisons use the same scenario and context. A baseline needs five valid earlier sessions. Fault scenarios demonstrate limitations rather than health conditions.',
+          'Record the same walking demo for each session you want to compare. It takes five valid recordings to build a personal baseline.',
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
@@ -95,11 +56,7 @@ class _RecordingSetupScreenState extends State<RecordingSetupScreen> {
               ? null
               : () async {
                   setState(() => _busy = true);
-                  widget.controller.configureDemo(
-                    _scenario,
-                    footwear: _footwear,
-                    surface: _surface,
-                  );
+                  widget.controller.configureDemo(_scenario);
                   final started = await widget.controller.start();
                   if (!context.mounted) return;
                   if (started) {

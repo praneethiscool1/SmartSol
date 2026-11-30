@@ -614,8 +614,8 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton.tonalIcon(
-                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                    label: const Text('AI report'),
+                    icon: const Icon(Icons.summarize_outlined, size: 18),
+                    label: const Text('Walking report'),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (context) => AiReportScreen(

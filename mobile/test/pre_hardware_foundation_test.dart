@@ -251,6 +251,15 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      await tester.tap(find.byType(DropdownButtonFormField<DemoScenario>));
+      await tester.pumpAndSettle();
+      expect(find.text('Slow walking'), findsOneWidget);
+      expect(find.text('More pressure at the front'), findsOneWidget);
+      expect(find.text('Packet gaps'), findsNothing);
+      expect(find.text('Saturated channel'), findsNothing);
+      await tester.tap(find.text('Slow walking'));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(
         MaterialApp(
           theme: dark ? ThemeData.dark() : ThemeData.light(),

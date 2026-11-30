@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/sensor_zone.dart';
 import '../services/firmware_csv_decoder.dart';
 
 class ReadinessScreen extends StatefulWidget {
@@ -151,7 +152,7 @@ class _ReadinessScreenState extends State<ReadinessScreen> {
                           return ListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
-                            title: Text(FirmwareCsvDecoder.zoneNames[zone]),
+                            title: Text(SensorZone.values[zone].label),
                             subtitle: flags.isEmpty
                                 ? null
                                 : Text(flags.join(', ')),

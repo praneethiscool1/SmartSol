@@ -55,20 +55,11 @@ void main() {
     final limitation = limitationCards.first;
     expect(
       limitation.message,
-      contains(
-        'Readings are simulated demo pressures shown in approximate kPa (100 index points = 400 kPa).',
-      ),
+      contains('generated this recording for demonstration'),
     );
-    expect(
-      limitation.message,
-      contains('They are not calibrated sensor measurements.'),
-    );
-    expect(
-      limitation.message,
-      contains(
-        'Data is for demonstration and engineering development, not clinical diagnosis.',
-      ),
-    );
+    expect(limitation.message, contains('does not measure your foot'));
+    expect(limitation.message, isNot(contains('kPa')));
+    expect(limitation.message, isNot(contains('index points')));
   });
 
   test('preserves distinct non-generic quality flags alongside consolidated disclaimer', () {

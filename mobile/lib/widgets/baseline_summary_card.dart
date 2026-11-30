@@ -23,22 +23,13 @@ class BaselineSummaryCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    // Filter prior sessions excluding current session
-    final priorSessions = const PersonalBaselineService().priorSessionsFor(
-      session,
-      history,
-    );
-
     const baselineService = PersonalBaselineService();
-    final baseline = baselineService.build(
-      priorSessions,
-      isSimulated: session.isSimulated,
-    );
-    final comparison = baselineService.compareMeanLoad(session, priorSessions);
+    final progress = baselineService.progressFor(session, history);
+    final comparison = baselineService.compareMeanLoad(session, history);
 
-    final isEstablished = baseline.isEstablished;
-    final count = baseline.sessionCount;
-    final requiredCount = baseline.requiredSessionCount;
+    final isEstablished = progress.isEstablished;
+    final count = progress.sessionCount;
+    final requiredCount = progress.requiredSessionCount;
 
     return Card(
       elevation: 0,
@@ -89,7 +80,7 @@ class BaselineSummaryCard extends StatelessWidget {
                       ),
                       Text(
                         isEstablished
-                            ? 'Calculated from $count prior valid sessions'
+                            ? '$count valid sessions recorded for this walking demo'
                             : '$count of $requiredCount valid sessions recorded',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
@@ -124,21 +115,25 @@ class BaselineSummaryCard extends StatelessWidget {
             if (!isEstablished)
               _buildProgressView(context, count, requiredCount)
             else if (comparison != null)
-              _buildComparisonView(context, comparison, baseline)
+              _buildComparisonView(context, comparison, comparison.baseline)
             else
               Text(
-                'Baseline comparison is unavailable for this session.',
+                'Comparing this recording requires $requiredCount valid sessions saved before it.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
 
+            if (comparison != null)
+              Text(
+                'Calculated from ${comparison.baseline.sessionCount} prior valid sessions',
+              ),
             const SizedBox(height: 12),
             // Limitation explanation
             Text(
               isEstablished
-                  ? 'Within-person reference from simulated sessions. Demonstrates longitudinal tracking; not a clinical norm or diagnostic evaluation.'
-                  : 'Requires at least $requiredCount valid sessions with sufficient gait cycles to establish an individual baseline reference.',
+                  ? 'This is a personal reference, not a clinical norm or diagnosis.'
+                  : 'Only valid recordings of this walking demo count toward your baseline.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 11.5,
@@ -173,7 +168,7 @@ class BaselineSummaryCard extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          'Personal reference profile is not yet established. Complete ${(requiredCount - count).clamp(0, requiredCount)} more valid walking session${requiredCount - count == 1 ? '' : 's'} to unlock personal baseline comparison and deviation metrics.',
+          'To build your baseline, record ${(requiredCount - count).clamp(0, requiredCount)} more valid walking session${requiredCount - count == 1 ? '' : 's'} using the same walking demo.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
             height: 1.35,

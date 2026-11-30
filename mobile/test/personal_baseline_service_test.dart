@@ -49,6 +49,32 @@ void main() {
     expect(established, isNotNull);
     expect(established!.baseline.sessionCount, 5);
   });
+  test(
+    'saved progress includes the selected recording but comparison excludes it',
+    () {
+      const service = PersonalBaselineService();
+      final first = _session(0, context: const {'footwear': 'Barefoot'});
+      final newer = _session(4, context: const {'scenario': 'steady'});
+      final otherDemo = _session(5, context: const {'scenario': 'slower'});
+      final short = _session(6, frameCount: 10);
+      final history = [
+        first,
+        _session(1),
+        _session(2),
+        _session(3),
+        newer,
+        otherDemo,
+        short,
+      ];
+
+      expect(service.progressFor(first, [first]).sessionCount, 1);
+      expect(service.compareMeanLoad(first, [first]), isNull);
+      expect(service.progressFor(newer, history).sessionCount, 5);
+      expect(service.compareMeanLoad(newer, history), isNull);
+      expect(service.progressFor(otherDemo, history).sessionCount, 1);
+    },
+  );
+
   test('future sessions cannot establish a historical reference', () {
     const service = PersonalBaselineService();
     expect(
@@ -111,7 +137,11 @@ void main() {
   });
 }
 
-WalkingSession _session(int sessionNumber, {int frameCount = 85}) {
+WalkingSession _session(
+  int sessionNumber, {
+  int frameCount = 85,
+  Map<String, String> context = const {},
+}) {
   final source = SimulatedSensorDataSource();
   final startedAt = DateTime(
     2026,
@@ -136,6 +166,7 @@ WalkingSession _session(int sessionNumber, {int frameCount = 85}) {
     endedAt: startedAt.add(Duration(milliseconds: frameCount * 100)),
     activeDuration: Duration(milliseconds: frameCount * 100),
     isSimulated: true,
+    context: context,
     frames: frames,
     metrics: const AnalyticsService().calculate(
       frames: frames,

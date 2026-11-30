@@ -38,9 +38,15 @@ Future<WalkingSession> buildExampleSession({bool alternate = false}) async {
 }
 
 enum DemoScenario {
-  steady('Steady demo', 'A repeatable heel-to-toe waveform.'),
-  slower('Slower rhythm', 'A synthetic slower stride, not a diagnosis.'),
-  forefoot('Forefoot emphasis', 'Artificially increases forefoot indices.'),
+  steady('Steady walking', 'Even-paced steps that roll from heel to toe.'),
+  slower(
+    'Slow walking',
+    'The same walking pattern with more time between steps.',
+  ),
+  forefoot(
+    'More pressure at the front',
+    'Puts more pressure on the ball of the foot and toes.',
+  ),
   gaps(
     'Packet gaps',
     'Drops one in ten generated frames to test quality checks.',
@@ -53,6 +59,8 @@ enum DemoScenario {
   const DemoScenario(this.label, this.description);
   final String label;
   final String description;
+
+  static const walkingChoices = [steady, slower, forefoot];
 }
 
 /// Every scenario remains simulated; no clinical condition is represented.

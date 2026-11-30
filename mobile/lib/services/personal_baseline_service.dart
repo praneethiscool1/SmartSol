@@ -8,12 +8,32 @@ import '../models/walking_session.dart';
 class PersonalBaselineService {
   const PersonalBaselineService();
 
-  static bool contextsMatch(WalkingSession a, WalkingSession b) => [
-    'scenario',
-    'task',
-    'footwear',
-    'surface',
-  ].every((key) => a.context[key] == b.context[key]);
+  static bool contextsMatch(WalkingSession a, WalkingSession b) {
+    // Footwear and surface were optional labels and never affected the simulator.
+    if (a.isSimulated && b.isSimulated) {
+      return (a.context['scenario'] ?? 'steady') ==
+              (b.context['scenario'] ?? 'steady') &&
+          (a.context['task'] ?? 'Walking demo') ==
+              (b.context['task'] ?? 'Walking demo');
+    }
+    return a.isSimulated == b.isSimulated &&
+        [
+          'scenario',
+          'task',
+          'footwear',
+          'surface',
+        ].every((key) => a.context[key] == b.context[key]);
+  }
+
+  /// Progress counts all matching saved sessions, including the viewed session
+  /// if it qualifies. Historical comparisons separately exclude that session.
+  PersonalBaseline progressFor(
+    WalkingSession session,
+    Iterable<WalkingSession> history,
+  ) => build(
+    history.where((candidate) => contextsMatch(session, candidate)),
+    isSimulated: session.isSimulated,
+  );
 
   /// Only completed, non-overlapping recordings preceding the selected session.
   Iterable<WalkingSession> priorSessionsFor(
@@ -22,12 +42,7 @@ class PersonalBaselineService {
   ) => history.where(
     (candidate) =>
         !identical(candidate, session) &&
-        [
-          'scenario',
-          'task',
-          'footwear',
-          'surface',
-        ].every((key) => candidate.context[key] == session.context[key]) &&
+        contextsMatch(session, candidate) &&
         (session.id == null || candidate.id != session.id) &&
         candidate.startedAt.isBefore(session.startedAt) &&
         !candidate.endedAt.isAfter(session.startedAt),

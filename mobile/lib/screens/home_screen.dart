@@ -65,14 +65,10 @@ class HomeScreen extends StatelessWidget {
                   totalSessions;
 
         // Baseline computation
-        final baseline = const PersonalBaselineService().build(
-          latest == null
-              ? sessions
-              : sessions.where(
-                  (s) => PersonalBaselineService.contextsMatch(s, latest),
-                ),
-          isSimulated: true,
-        );
+        const baselineService = PersonalBaselineService();
+        final baseline = latest == null
+            ? baselineService.build(sessions, isSimulated: true)
+            : baselineService.progressFor(latest, sessions);
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -615,7 +611,7 @@ class _PersonalBaselineCard extends StatelessWidget {
             Text(
               isEstablished
                   ? 'Your baseline reference is established from $count simulated sessions (demo kPa scale). Baseline mean pressure: ${meanMetric != null ? formatPressure(meanMetric.mean) : '—'}.'
-                  : 'Record at least $requiredCount valid walking sessions to establish your individual reference load profile.',
+                  : 'Record $requiredCount valid sessions using the same walking demo to build your baseline.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),

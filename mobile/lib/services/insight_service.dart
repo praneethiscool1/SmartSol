@@ -20,7 +20,7 @@ class InsightService {
   const InsightService();
 
   static const String consolidatedDisclaimer =
-      'Readings are simulated demo pressures shown in approximate kPa (100 index points = 400 kPa). They are not calibrated sensor measurements. Data is for demonstration and engineering development, not clinical diagnosis.';
+      'SmartSol generated this recording for demonstration. It does not measure your foot or provide a diagnosis.';
 
   List<Insight> build(
     SessionMetrics metrics, {
@@ -102,7 +102,7 @@ class InsightService {
       insights.add(
         Insight(
           title: 'Data & engineering limitations',
-          message: metrics.gaitAnalysis.isSimulated ? consolidatedDisclaimer : 'Recorded values are not yet pressure-calibrated, so no kPa values are shown as measurements. Clinical validation is unavailable.',
+          message: metrics.gaitAnalysis.isSimulated ? consolidatedDisclaimer : 'The insole readings have not been calibrated or clinically validated.',
           caution: true,
         ),
       );

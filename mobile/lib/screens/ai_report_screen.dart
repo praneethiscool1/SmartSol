@@ -191,7 +191,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
   Widget build(BuildContext context) {
     final localInsights = widget.controller.insightsFor(widget.session);
     return Scaffold(
-      appBar: AppBar(title: const Text('SmartSol AI report')),
+      appBar: AppBar(title: const Text('Walking report')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -365,7 +365,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
               ..._analysis!.observations.map(
                 (item) => _MessageCard(
                   title: reportObservationTitle(item.kind),
-                  message: item.message,
+                  message: useWalkingReportZoneLabels(item.message),
                 ),
               ),
               if (uniqueReportMessages(_analysis!.limitations).isNotEmpty)
@@ -517,23 +517,29 @@ class _GeminiExplanationCard extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          explanation.reportTitle,
+          useWalkingReportZoneLabels(explanation.reportTitle),
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
-        Text(explanation.sessionSummary),
+        Text(useWalkingReportZoneLabels(explanation.sessionSummary)),
         const SizedBox(height: 10),
         const Text(
           'Key observations',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
-        ...explanation.keyObservations.map((item) => Text('• $item')),
+        ...explanation.keyObservations.map(
+          (item) => Text('• ${useWalkingReportZoneLabels(item)}'),
+        ),
         const SizedBox(height: 10),
-        Text(explanation.baselineExplanation),
+        Text(useWalkingReportZoneLabels(explanation.baselineExplanation)),
         const SizedBox(height: 10),
-        Text(explanation.dataQualityExplanation),
+        Text(useWalkingReportZoneLabels(explanation.dataQualityExplanation)),
         const SizedBox(height: 10),
-        Text(explanation.professionalAssessmentGuidance),
+        Text(
+          useWalkingReportZoneLabels(
+            explanation.professionalAssessmentGuidance,
+          ),
+        ),
         const SizedBox(height: 10),
         Text(
           'Gemini model: ${explanation.model}',

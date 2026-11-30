@@ -67,7 +67,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(flag, findsOneWidget);
-    expect(find.text('heel_lateral'), findsOneWidget);
+    expect(find.text('Heel (outer side)'), findsOneWidget);
     final field = find.byType(TextField);
     await tester.scrollUntilVisible(
       field,
