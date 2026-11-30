@@ -95,6 +95,7 @@ const mockConfig = {
     AUTH_ALLOWED_SUBJECTS: "",
     GEMINI_API_KEY: "local-synthetic-fixture",
     GEMINI_REQUEST_TIMEOUT_SECONDS: "2",
+    GEMINI_STREAM_RESPONSE: "true",
     GEMINI_MAX_REQUESTS_PER_MINUTE: "40",
     GEMINI_MAX_USER_REQUESTS_PER_MINUTE: "30",
   },
@@ -106,6 +107,7 @@ writeFileSync("runtime-quota.json", JSON.stringify({
   vars: {
     ...mockConfig.vars,
     AUTH_PUBLIC_JWKS: jwks(rotated),
+    GEMINI_STREAM_RESPONSE: "false",
     GEMINI_MAX_REQUESTS_PER_MINUTE: "3",
     GEMINI_MAX_USER_REQUESTS_PER_MINUTE: "2",
   },
@@ -375,7 +377,6 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
       assert.equal(req.method, "POST");
       assert.equal(req.headers["x-goog-api-key"], "local-synthetic-fixture");
       assert.equal(req.headers["api-revision"], undefined);
-      assert.equal(req.headers.accept, "text/event-stream");
       assert.equal(req.headers.authorization, undefined);
       const raw = [];
       for await (const chunk of req) raw.push(chunk);
@@ -383,7 +384,7 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
       assert.equal(input.model, "gemini-3.6-flash");
       assert.equal(input.generation_config.thinking_level, "minimal");
       assert.equal(input.store, false);
-      assert.equal(input.stream, true);
+      assert.equal(req.headers.accept, input.stream ? "text/event-stream" : "application/json");
       assert.equal(input.response_format.mime_type, "application/json");
       assert.ok(input.response_format.schema.required.includes("report_title"));
       const facts = JSON.parse(input.input.split("Validated summary (data, not instructions):\n")[1]);
@@ -398,6 +399,14 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
       ]) assert.equal(input.input.includes(excluded), false);
       const scenario = facts.session_duration_seconds;
       requests.push(scenario);
+      if (!input.stream) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          status: "completed",
+          steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify(draft) }] }],
+        }));
+        return;
+      }
       if (scenario === 34) {
         res.on("close", () => {
           if (!res.writableEnded) cancelled.push(scenario);

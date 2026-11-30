@@ -37,7 +37,7 @@ def interaction(draft):
     }).encode()
 
 
-def setup(outcome, key="synthetic-key", limit="5"):
+def setup(outcome, key="synthetic-key", limit="5", stream=True):
     calls = []
 
     async def fetch(url, headers, body, timeout):
@@ -49,6 +49,7 @@ def setup(outcome, key="synthetic-key", limit="5"):
     env = SimpleNamespace(GEMINI_API_KEY=key, GEMINI_MODEL="configured-model",
                           GEMINI_REQUEST_TIMEOUT_SECONDS="10",
                           GEMINI_THINKING_LEVEL="minimal",
+                          GEMINI_STREAM_RESPONSE="true" if stream else "false",
                           GEMINI_MAX_REQUESTS_PER_MINUTE=limit)
     async def reserve():
         if len(calls) >= int(limit):
@@ -60,6 +61,16 @@ def setup(outcome, key="synthetic-key", limit="5"):
 def explain(client, session=None, cloud=True):
     return client.post(PATH, json={"session_summary": session or _payload(),
                                    "consent_to_cloud_processing": cloud})
+
+
+def test_worker_requests_a_complete_interaction_in_one_call():
+    client, calls = setup((200, interaction(_draft())), stream=False)
+    assert explain(client).status_code == 200
+    assert len(calls) == 1
+    _, headers, body, _ = calls[0]
+    assert headers["accept"] == "application/json"
+    assert body["stream"] is False
+    assert body["store"] is False
 
 
 def test_worker_structured_response_and_minimal_payload():

@@ -211,6 +211,7 @@ class WorkerGeminiProvider:
                 "pressure_unit_status": "normalized_load_index",
             })
             sanitized_analysis = SessionAnalysisService().analyze(summary)
+        stream_response = getattr(self._env, "GEMINI_STREAM_RESPONSE", "false") == "true"
         body = json.dumps({
             "model": self._model,
             "input": (
@@ -219,7 +220,7 @@ class WorkerGeminiProvider:
                 + build_prompt(safe_payload(summary, sanitized_analysis))
             ),
             "store": False,
-            "stream": True,
+            "stream": stream_response,
             "generation_config": {
                 "max_output_tokens": tokens,
                 "temperature": 0.2,
@@ -243,7 +244,7 @@ class WorkerGeminiProvider:
             status, data = await self._fetch(INTERACTIONS_URL, {
                 "x-goog-api-key": self._key,
                 "content-type": "application/json",
-                "accept": "text/event-stream",
+                "accept": "text/event-stream" if stream_response else "application/json",
             }, body, timeout)
         except TimeoutError as error:
             fetch_timeout = error if isinstance(error, GeminiFetchTimeout) else None
