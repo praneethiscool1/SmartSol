@@ -24,7 +24,12 @@ class BaselineSummaryCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     const baselineService = PersonalBaselineService();
-    final progress = baselineService.progressFor(session, history);
+    final demo = baselineService.walkingDemoFor(session);
+    final demoProgress = demo == null
+        ? null
+        : baselineService.walkingDemoProgress(history);
+    final progress =
+        demoProgress?[demo] ?? baselineService.progressFor(session, history);
     final comparison = baselineService.compareMeanLoad(session, history);
 
     final isEstablished = progress.isEstablished;
@@ -78,6 +83,8 @@ class BaselineSummaryCard extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (demo != null)
+                        Text(demo.label, style: theme.textTheme.bodyMedium),
                       Text(
                         isEstablished
                             ? '$count valid sessions recorded for this walking demo'
@@ -128,6 +135,26 @@ class BaselineSummaryCard extends StatelessWidget {
               Text(
                 'Calculated from ${comparison.baseline.sessionCount} prior valid sessions',
               ),
+            if (demoProgress != null) ...[
+              const SizedBox(height: 12),
+              const Divider(),
+              Text('Other walking demos', style: theme.textTheme.labelLarge),
+              for (final entry in demoProgress.entries)
+                if (entry.key != demo)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(entry.key.label)),
+                        Text(
+                          entry.value.isEstablished
+                              ? 'Ready'
+                              : '${entry.value.sessionCount}/${entry.value.requiredSessionCount}',
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
             const SizedBox(height: 12),
             // Limitation explanation
             Text(

@@ -64,19 +64,8 @@ class HomeScreen extends StatelessWidget {
                   ) /
                   totalSessions;
 
-        const baselineService = PersonalBaselineService();
-        final baselineByDemo = {
-          for (final demo in DemoScenario.walkingChoices)
-            demo: baselineService.build(
-              sessions.where(
-                (session) =>
-                    (session.context['scenario'] ?? 'steady') == demo.name &&
-                    (session.context['task'] ?? 'Walking demo') ==
-                        'Walking demo',
-              ),
-              isSimulated: true,
-            ),
-        };
+        final baselineByDemo = const PersonalBaselineService()
+            .walkingDemoProgress(sessions);
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),

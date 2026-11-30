@@ -320,6 +320,37 @@ void main() {
   // 4. BaselineSummaryCard Tests
   // ───────────────────────────────────────────────────────────────────────────
   group('BaselineSummaryCard', () {
+    testWidgets(
+      'identifies the viewed demo and shows the other baseline counts',
+      (tester) async {
+        final current = simulatedSession(context: const {'scenario': 'slower'});
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: BaselineSummaryCard(
+                  session: current,
+                  history: [
+                    current,
+                    simulatedSession(daysAgo: 1).withId(2),
+                    simulatedSession(daysAgo: 2).withId(3),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Slow walking'), findsOneWidget);
+        expect(find.text('1 of 5 valid sessions recorded'), findsOneWidget);
+        expect(find.text('Other walking demos'), findsOneWidget);
+        expect(find.text('Steady walking'), findsOneWidget);
+        expect(find.text('2/5'), findsOneWidget);
+        expect(find.text('More pressure at the front'), findsOneWidget);
+        expect(find.text('0/5'), findsOneWidget);
+      },
+    );
+
     testWidgets('shows progress when fewer than 5 valid prior sessions exist', (
       tester,
     ) async {
