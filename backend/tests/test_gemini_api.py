@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from google import genai
+from google.genai import types
 
 from backend.app.api import routes
 from backend.app.core.config import Settings
@@ -64,6 +66,36 @@ def _service(output: str | Exception, *, key: str | None = "test-key") -> Gemini
 
 def _body(*, consent: bool = True) -> dict[str, object]:
     return {"session_summary": _payload(), "consent_to_cloud_processing": consent}
+
+
+def test_local_gemini_sends_one_stable_structured_request(monkeypatch: pytest.MonkeyPatch):
+    calls = []
+    def capture(request):
+        calls.append(request.url.path)
+        body = json.loads(request.content)
+        assert body["store"] is False
+        assert "response_mime_type" not in body
+        assert body["response_format"]["mime_type"] == "application/json"
+        return httpx.Response(200, json={
+            "id": "v1_test",
+            "object": "interaction",
+            "status": "completed",
+            "model": "gemini-3.6-flash",
+            "steps": [{"type": "model_output", "content": [
+                {"type": "text", "text": json.dumps(_draft())},
+            ]}],
+        })
+    with httpx.Client(transport=httpx.MockTransport(capture)) as wire:
+        sdk = genai.Client(api_key="synthetic-test-key", http_options=types.HttpOptions(httpx_client=wire))
+        try:
+            provider = GeminiService(Settings(gemini_api_key="synthetic-test-key"), client_factory=lambda **_: sdk)
+            monkeypatch.setitem(app.dependency_overrides, routes.get_explanation_provider, lambda: provider)
+            response = _request("POST", "/api/v1/ai/explain-session", json=_body())
+            assert response.status_code == 200
+            assert response.json()["generation_status"] == "generated"
+            assert calls == ["/v1/interactions"]
+        finally:
+            sdk.close()
 
 
 def test_gemini_status_without_key(monkeypatch: pytest.MonkeyPatch) -> None:

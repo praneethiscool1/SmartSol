@@ -86,6 +86,8 @@ class GeminiService:
             client = self._client_factory(api_key=self._settings.gemini_api_key)
             schema = _clean_schema(GeminiExplanationDraft.model_json_schema())
             interaction = client.interactions.create(
+                api_version="v1",
+                automatic_continuation=False,
                 model=self._settings.gemini_model,
                 input=prompt,
                 store=False,
@@ -94,7 +96,6 @@ class GeminiService:
                     "temperature": 0.2,
                     "thinking_level": self._settings.gemini_thinking_level,
                 },
-                response_mime_type="application/json",
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",

@@ -42,7 +42,6 @@ class _AiReportScreenState extends State<AiReportScreen> {
   bool _checking = true;
   bool _analysing = false;
   bool _explaining = false;
-  bool _showLocalGeminiReport = false;
   String? _connectionError;
   String? _requestMessage;
   BackendHealth? _health;
@@ -104,7 +103,6 @@ class _AiReportScreenState extends State<AiReportScreen> {
     }
     setState(() {
       _explaining = true;
-      _showLocalGeminiReport = true;
       _requestMessage = null;
     });
     try {
@@ -126,10 +124,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
         ),
       );
       if (!mounted) return;
-      setState(() {
-        _geminiExplanation = explanation;
-        _showLocalGeminiReport = false;
-      });
+      setState(() => _geminiExplanation = explanation);
     } on BackendConnectionException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -142,7 +137,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
         _requestMessage = error.statusCode == 502
             ? 'Gemini could not provide an explanation right now. Your local SmartSol analysis remains available. Please try again later.'
             : (error.statusCode == 504
-                  ? 'Gemini took too long. The walking report below is ready on this phone.'
+                  ? 'Gemini took too long and did’t return an explanation.'
                   : 'Gemini explanation is unavailable: ${error.message} Your local SmartSol analysis remains available.');
       });
     } catch (_) {
@@ -247,7 +242,6 @@ class _AiReportScreenState extends State<AiReportScreen> {
                                       _geminiConsent = false;
                                       _analysis = null;
                                       _geminiExplanation = null;
-                                      _showLocalGeminiReport = false;
                                       _requestMessage = null;
                                     });
                                   }
@@ -329,30 +323,6 @@ class _AiReportScreenState extends State<AiReportScreen> {
             if (_requestMessage case final message?) ...<Widget>[
               const SizedBox(height: 12),
               _MessageCard(message: message, caution: true),
-            ],
-            if (_showLocalGeminiReport) ...<Widget>[
-              const SizedBox(height: 12),
-              _SectionCard(
-                title: 'On-device walking report',
-                icon: Icons.directions_walk_outlined,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _explaining
-                          ? 'Ready now while Gemini works.'
-                          : 'Generated on your phone using SmartSol rules.',
-                    ),
-                    for (final insight
-                        in localInsights
-                            .where((item) => !item.caution)
-                            .take(3)) ...[
-                      const SizedBox(height: 8),
-                      Text(insight.message),
-                    ],
-                  ],
-                ),
-              ),
             ],
             if (_geminiExplanation case final explanation?) ...<Widget>[
               const SizedBox(height: 12),

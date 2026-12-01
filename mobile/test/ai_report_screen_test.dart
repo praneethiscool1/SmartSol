@@ -164,52 +164,53 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('a stalled Gemini request shows an immediate on-device report', (
-    tester,
-  ) async {
-    final response = Completer<BackendGeminiExplanation>();
-    final gateway = _GeminiReadyGateway(explanation: response.future);
-    final controller = _controller();
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AiReportScreen(
-          controller: controller,
-          session: simulatedSession(),
-          backend: gateway,
+  testWidgets(
+    'a stalled Gemini request shows the error without a duplicate report',
+    (tester) async {
+      final response = Completer<BackendGeminiExplanation>();
+      final gateway = _GeminiReadyGateway(explanation: response.future);
+      final controller = _controller();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AiReportScreen(
+            controller: controller,
+            session: simulatedSession(),
+            backend: gateway,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Send this summary for local backend analysis'),
-      250,
-    );
-    await tester.tap(find.byType(Checkbox).first);
-    await tester.scrollUntilVisible(
-      find.text('Allow a Gemini cloud explanation for this demo'),
-      250,
-    );
-    await tester.tap(find.byType(Checkbox).last);
-    final generate = find.text('Generate Gemini explanation');
-    await tester.scrollUntilVisible(generate, 250);
-    await tester.tap(generate);
-    await tester.pump();
-    expect(find.text('On-device walking report'), findsOneWidget);
-    expect(find.text('Ready now while Gemini works.'), findsOneWidget);
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Send this summary for local backend analysis'),
+        250,
+      );
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.scrollUntilVisible(
+        find.text('Allow a Gemini cloud explanation for this demo'),
+        250,
+      );
+      await tester.tap(find.byType(Checkbox).last);
+      final generate = find.text('Generate Gemini explanation');
+      await tester.scrollUntilVisible(generate, 250);
+      await tester.tap(generate);
+      await tester.pump();
+      expect(
+        find.textContaining('Generating Gemini explanation'),
+        findsOneWidget,
+      );
+      expect(find.text('On-device walking report'), findsNothing);
 
-    response.completeError(
-      const BackendResponseException('Deadline exceeded', statusCode: 504),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('On-device walking report'), findsOneWidget);
-    expect(
-      find.text('Generated on your phone using SmartSol rules.'),
-      findsOneWidget,
-    );
-    expect(find.text('Gemini-generated explanation'), findsNothing);
-    expect(gateway.geminiCalls, 1);
-  });
+      response.completeError(
+        const BackendResponseException('Deadline exceeded', statusCode: 504),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('On-device walking report'), findsNothing);
+      expect(find.textContaining('Gemini took too long'), findsOneWidget);
+      expect(find.text('Gemini-generated explanation'), findsNothing);
+      expect(gateway.geminiCalls, 1);
+    },
+  );
 
   testWidgets('a Gemini gateway error keeps the local report available', (
     tester,
