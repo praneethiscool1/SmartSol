@@ -170,6 +170,10 @@ class WorkerGeminiProvider:
         self._fetch = fetch
         self._key = getattr(env, "GEMINI_API_KEY", None)
         self._model = getattr(env, "GEMINI_MODEL", None) or "gemini-3.6-flash"
+        # Optional server-side model used only after an upstream 503. It is never
+        # chosen by the client and is ignored when equal to the primary model.
+        fallback = getattr(env, "GEMINI_FALLBACK_MODEL", None) or None
+        self._fallback_model = fallback if fallback and fallback != self._model else None
 
     def status(self):
         configured = bool(self._key)
@@ -212,26 +216,32 @@ class WorkerGeminiProvider:
             })
             sanitized_analysis = SessionAnalysisService().analyze(summary)
         stream_response = getattr(self._env, "GEMINI_STREAM_RESPONSE", "false") == "true"
-        body = json.dumps({
-            "model": self._model,
-            "input": (
-                "Write a concise report. Use one short sentence per explanation "
-                "and at most two items in each list. Keep every required JSON field.\n"
-                + build_prompt(safe_payload(summary, sanitized_analysis))
-            ),
-            "store": False,
-            "stream": stream_response,
-            "generation_config": {
-                "max_output_tokens": tokens,
-                "temperature": 0.2,
-                "thinking_level": getattr(self._env, "GEMINI_THINKING_LEVEL", "low"),
-            },
-            "response_format": {
-                "type": "text", "mime_type": "application/json", "schema": response_schema(),
-            },
-        }, separators=(",", ":"), allow_nan=False)
+        prompt_input = (
+            "Write a concise report. Use one short sentence per explanation "
+            "and at most two items in each list. Keep every required JSON field.\n"
+            + build_prompt(safe_payload(summary, sanitized_analysis))
+        )
+
+        def build_body(model):
+            return json.dumps({
+                "model": model,
+                "input": prompt_input,
+                "store": False,
+                "stream": stream_response,
+                "generation_config": {
+                    "max_output_tokens": tokens,
+                    "temperature": 0.2,
+                    "thinking_level": getattr(self._env, "GEMINI_THINKING_LEVEL", "low"),
+                },
+                "response_format": {
+                    "type": "text", "mime_type": "application/json", "schema": response_schema(),
+                },
+            }, separators=(",", ":"), allow_nan=False)
+
+        body = build_body(self._model)
         if len(body.encode("utf-8")) > MAX_REQUEST_BYTES:
             raise GeminiProviderError("Gemini request exceeded the size limit.")
+        used_model = self._model
 
         try:
             await self._reserve()
@@ -250,12 +260,20 @@ class WorkerGeminiProvider:
             deadline = loop.time() + timeout
             status, data = await self._fetch(INTERACTIONS_URL, headers, body, timeout)
             if status == 503 and deadline - loop.time() > 5:
-                LOGGER.warning("SmartSol Gemini quota=reserved upstream_http=503 outcome=retry")
+                LOGGER.warning(
+                    "SmartSol Gemini quota=reserved upstream_http=503 outcome=retry fallback_model=%s",
+                    "yes" if self._fallback_model else "no",
+                )
                 await asyncio.sleep(1)
                 await self._reserve()
                 remaining = deadline - loop.time()
                 if remaining <= 0:
                     raise TimeoutError
+                if self._fallback_model:
+                    # The primary model is overloaded; retry on the configured
+                    # server-side fallback instead of the same busy model.
+                    used_model = self._fallback_model
+                    body = build_body(used_model)
                 status, data = await self._fetch(INTERACTIONS_URL, headers, body, remaining)
         except GeminiRateLimitError:
             raise
@@ -324,7 +342,7 @@ class WorkerGeminiProvider:
         LOGGER.info("SmartSol Gemini quota=reserved upstream_http=200 outcome=validated")
         return GeminiExplanationResponse(
             **{**draft.model_dump(), "is_demo": True},
-            model=self._model,
+            model=used_model,
             source_analysis=sanitized_analysis,
         )
 

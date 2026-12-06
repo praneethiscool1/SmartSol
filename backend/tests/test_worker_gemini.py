@@ -37,7 +37,7 @@ def interaction(draft):
     }).encode()
 
 
-def setup(outcome, key="synthetic-key", limit="5", stream=True):
+def setup(outcome, key="synthetic-key", limit="5", stream=True, fallback=None):
     calls = []
 
     async def fetch(url, headers, body, timeout):
@@ -50,7 +50,8 @@ def setup(outcome, key="synthetic-key", limit="5", stream=True):
                           GEMINI_REQUEST_TIMEOUT_SECONDS="10",
                           GEMINI_THINKING_LEVEL="minimal",
                           GEMINI_STREAM_RESPONSE="true" if stream else "false",
-                          GEMINI_MAX_REQUESTS_PER_MINUTE=limit)
+                          GEMINI_MAX_REQUESTS_PER_MINUTE=limit,
+                          GEMINI_FALLBACK_MODEL=fallback)
     async def reserve():
         if len(calls) >= int(limit):
             raise GeminiRateLimitError("Test quota exhausted")
@@ -147,6 +148,34 @@ def test_overload_retry_is_bounded_and_quota_checked(second, limit, expected, at
     assert len(calls) == attempts
     if attempts == 2:
         assert 0 < calls[1][3] < calls[0][3]
+
+
+def test_overload_retry_switches_to_the_server_side_fallback_model():
+    responses = iter([(503, b""), (200, interaction(_draft()))])
+    client, calls = setup(lambda: next(responses), limit="2", fallback="fallback-model")
+    response = explain(client)
+    assert response.status_code == 200
+    assert [call[2]["model"] for call in calls] == ["configured-model", "fallback-model"]
+    assert response.json()["model"] == "fallback-model"
+    assert calls[0][2]["input"] == calls[1][2]["input"]
+
+
+@pytest.mark.parametrize("fallback", [None, "", "configured-model"])
+def test_overload_retry_keeps_the_primary_model_without_a_distinct_fallback(fallback):
+    responses = iter([(503, b""), (200, interaction(_draft()))])
+    client, calls = setup(lambda: next(responses), limit="2", fallback=fallback)
+    response = explain(client)
+    assert response.status_code == 200
+    assert [call[2]["model"] for call in calls] == ["configured-model"] * 2
+    assert response.json()["model"] == "configured-model"
+
+
+def test_fallback_is_not_used_when_the_primary_model_succeeds():
+    client, calls = setup((200, interaction(_draft())), fallback="fallback-model")
+    response = explain(client)
+    assert response.status_code == 200
+    assert len(calls) == 1 and calls[0][2]["model"] == "configured-model"
+    assert response.json()["model"] == "configured-model"
 
 
 def test_missing_secret_keeps_analysis_available():
