@@ -44,7 +44,7 @@ def setup(outcome, key="synthetic-key", limit="5", stream=True):
         calls.append((url, headers, json.loads(body), timeout))
         if isinstance(outcome, Exception):
             raise outcome
-        return outcome
+        return outcome() if callable(outcome) else outcome
 
     env = SimpleNamespace(GEMINI_API_KEY=key, GEMINI_MODEL="configured-model",
                           GEMINI_REQUEST_TIMEOUT_SECONDS="10",
@@ -120,7 +120,8 @@ def test_worker_structured_response_and_minimal_payload():
     ((401, b"private provider info"), 502),
     ((403, b""), 502),
     ((429, b""), 429),
-    ((503, b""), 502),
+    ((504, b""), 504),
+    ((500, b'{"error":{"status":"DEADLINE_EXCEEDED"}}'), 504),
     ((302, b""), 502),
     (TimeoutError("private provider info"), 504),
     ((200, b"malformed JSON"), 502),
@@ -134,6 +135,18 @@ def test_worker_preserves_safe_error_contract(outcome, expected):
     assert response.status_code == expected
     assert len(calls) == 1
     assert "private provider info" not in response.text
+
+
+@pytest.mark.parametrize("second,limit,expected,attempts", [
+    (200, "2", 200, 2), (503, "2", 502, 2), (200, "1", 429, 1),
+])
+def test_overload_retry_is_bounded_and_quota_checked(second, limit, expected, attempts):
+    responses = iter([(503, b""), (second, interaction(_draft()))])
+    client, calls = setup(lambda: next(responses), limit=limit)
+    assert explain(client).status_code == expected
+    assert len(calls) == attempts
+    if attempts == 2:
+        assert 0 < calls[1][3] < calls[0][3]
 
 
 def test_missing_secret_keeps_analysis_available():
@@ -220,11 +233,11 @@ def test_gemini_stream_waits_for_completion_and_handles_split_utf8():
         data = json.dumps({"event_type": kind, **fields}, ensure_ascii=False)
         return ("data: " + data + "\r\n\r\n").encode()
 
-    draft = "Démo SmartSol"
+    draft = "DÃ©mo SmartSol"
     stream = GeminiReportStream()
     start = event("step.start", index=1, step={"type": "model_output"})
     delta = event("step.delta", index=1, delta={"type": "text", "text": draft})
-    split = delta.index("é".encode()) + 1
+    split = delta.index("Ã©".encode()) + 1
     assert stream.feed(start + delta[:split]) is None
     assert stream.finished_output() is None
     assert stream.feed(delta[split:]) is None

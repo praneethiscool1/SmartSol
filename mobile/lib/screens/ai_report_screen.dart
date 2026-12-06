@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+import '../services/session_export_service.dart';
 
 import '../controllers/session_controller.dart';
 import '../models/backend_models.dart';
@@ -503,6 +507,49 @@ class _GeminiExplanationCard extends StatelessWidget {
 
   final BackendGeminiExplanation explanation;
 
+  Future<void> _saveExplanation(BuildContext context) async {
+    Directory? temporary;
+    try {
+      temporary = await Directory.systemTemp.createTemp('smartsol_report_');
+      final report = [
+        'SmartSol | Saved Gemini explanation',
+        'Model: ${explanation.model}',
+        'Educational report for a simulated walking session.',
+        explanation.reportTitle,
+        explanation.sessionSummary,
+        ...explanation.keyObservations,
+        explanation.baselineExplanation,
+        ...explanation.metricExplanations,
+        explanation.dataQualityExplanation,
+        ...explanation.safeNextSteps,
+        explanation.professionalAssessmentGuidance,
+        ...explanation.limitations,
+      ].map(useWalkingReportZoneLabels).join('\n\n');
+      final file = await File('${temporary.path}/report.txt').writeAsString(report);
+      final result = await const SessionExportService().saveFileToDevice(
+        file: file,
+        suggestedName: 'SmartSol-Gemini-explanation.txt',
+        mimeType: 'text/plain',
+      );
+      if (!context.mounted || result.isCancelled) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(result.isSaved ? 'Explanation saved for offline viewing.' : 'Could not save the explanation.'),
+      ));
+    } on FileSystemException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not write the explanation.')));
+      }
+    } finally {
+      if (temporary != null) {
+        try {
+          await temporary.delete(recursive: true);
+        } on FileSystemException {
+          // Android can clear app temporary files independently.
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _SectionCard(
     title: 'Gemini-generated explanation',
@@ -544,6 +591,11 @@ class _GeminiExplanationCard extends StatelessWidget {
         Text(
           'Gemini model: ${explanation.model}',
           style: const TextStyle(fontSize: 12),
+        ),
+        TextButton.icon(
+          onPressed: () => _saveExplanation(context),
+          icon: const Icon(Icons.download_outlined),
+          label: const Text('Save explanation for offline viewing'),
         ),
       ],
     ),

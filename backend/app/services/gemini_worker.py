@@ -189,7 +189,7 @@ class WorkerGeminiProvider:
         try:
             timeout = float(getattr(self._env, "GEMINI_REQUEST_TIMEOUT_SECONDS", "60"))
             tokens = int(getattr(self._env, "GEMINI_MAX_OUTPUT_TOKENS", "2048"))
-            if not (math.isfinite(timeout) and 0 < timeout <= 60 and 0 < tokens <= 4096):
+            if not (math.isfinite(timeout) and 0 < timeout <= 120 and 0 < tokens <= 4096):
                 raise ValueError
         except (TypeError, ValueError):
             raise GeminiUnavailableError("Gemini settings are invalid.") from None
@@ -241,11 +241,24 @@ class WorkerGeminiProvider:
 
         recovered_draft = None
         try:
-            status, data = await self._fetch(INTERACTIONS_URL, {
+            headers = {
                 "x-goog-api-key": self._key,
                 "content-type": "application/json",
                 "accept": "text/event-stream" if stream_response else "application/json",
-            }, body, timeout)
+            }
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + timeout
+            status, data = await self._fetch(INTERACTIONS_URL, headers, body, timeout)
+            if status == 503 and deadline - loop.time() > 5:
+                LOGGER.warning("SmartSol Gemini quota=reserved upstream_http=503 outcome=retry")
+                await asyncio.sleep(1)
+                await self._reserve()
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    raise TimeoutError
+                status, data = await self._fetch(INTERACTIONS_URL, headers, body, remaining)
+        except GeminiRateLimitError:
+            raise
         except TimeoutError as error:
             fetch_timeout = error if isinstance(error, GeminiFetchTimeout) else None
             received_status = fetch_timeout.status if fetch_timeout is not None else None
@@ -288,6 +301,8 @@ class WorkerGeminiProvider:
                 "SmartSol Gemini quota=reserved upstream_http=%d code=%s reason=%s",
                 status, code, reason,
             )
+            if status == 504 or code == "DEADLINE_EXCEEDED":
+                raise GeminiTimeoutError("Gemini exceeded its upstream deadline.") from None
             if status == 429:
                 raise GeminiRateLimitError("Gemini quota or rate limit was reached.")
             raise GeminiProviderError("Gemini request failed.")
