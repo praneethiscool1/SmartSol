@@ -191,7 +191,7 @@ test("SmartSol serves requests through workerd/Pyodide", async (t) => {
       assert.equal(ai.status, 200);
       const status = await ai.json();
       assert.equal(status.configured, false);
-      assert.equal(status.model, "gemini-3.6-flash");
+      assert.equal(status.model, model);
       for (const path of ["/docs", "/redoc", "/openapi.json"]) {
         assert.equal((await fetch(origin + path)).status, 404);
       }
@@ -381,7 +381,7 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
       const raw = [];
       for await (const chunk of req) raw.push(chunk);
       const input = JSON.parse(Buffer.concat(raw));
-      assert.equal(input.model, "gemini-3.6-flash");
+      assert.equal(input.model, model);
       assert.equal(input.generation_config.thinking_level, "minimal");
       assert.equal(input.store, false);
       assert.equal(req.headers.accept, input.stream ? "text/event-stream" : "application/json");
@@ -511,7 +511,7 @@ test("native Fetch mock and shared SQLite quota in workerd", async (t) => {
         assert.equal(response.status, 200);
         const result = await response.json();
         assert.equal(result.report_title, draft.report_title);
-        assert.equal(result.model, "gemini-3.6-flash");
+        assert.equal(result.model, model);
         assert.equal(result.is_demo, true);
         assert.deepEqual(requests, [8]);
         for (let i = 0; i < 25 && !completedBeforeClose.length; i += 1) await delay(100);
