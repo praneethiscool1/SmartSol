@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -29,11 +31,23 @@ android {
         versionName = flutter.versionName
     }
 
+    val signingDirectory = File(System.getProperty("user.home"), ".smartsol-signing")
+    val credentials = Properties().apply {
+        val config = File(signingDirectory, "key.properties")
+        if (config.isFile) config.inputStream().use { load(it) }
+    }
+    signingConfigs {
+        create("privateRelease") {
+            storeFile = credentials.getProperty("storeFile")?.let { file(it) }
+                ?: File(signingDirectory, "smartsol-release.p12")
+            storePassword = credentials.getProperty("storePassword")
+            keyAlias = credentials.getProperty("keyAlias")
+            keyPassword = credentials.getProperty("keyPassword")
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("privateRelease")
         }
     }
 }
