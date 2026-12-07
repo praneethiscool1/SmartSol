@@ -1,73 +1,72 @@
+<div align="center">
+
 # SmartSol
 
-**Record a simulated walk and watch how the load moves from heel to toe across eight areas of the foot.** SmartSol is a Flutter Android prototype for a smart insole. You can record, replay and compare walks offline. If you want a second look at a session, you can request a hosted walking report and a separate Gemini explanation.
+**See how a step rolls from heel to toe.**
 
-## What you can do
+An Android smart-insole prototype that turns eight simulated sensor readings into a moving foot map. Record a walk, slow it down, and see what changes when more weight lands on the front of the foot.
 
-| Feature | What you see in the app |
+[Explore the Android app](mobile/) · [Try a demo](#try-a-demo) · [How it is built](#how-it-is-built)
+
+</div>
+
+---
+
+| Home | A walk in progress | After the walk |
+|:---:|:---:|:---:|
+| <img src="screenshots/home_dark.png" width="195" alt="SmartSol home screen"> | <img src="screenshots/live_dark.png" width="195" alt="Foot map during a simulated walk"> | <img src="screenshots/summary_dark.png" width="195" alt="Summary of a recorded session"> |
+
+*Screens from an earlier Android build.*
+
+## What it does
+
+| Feature | In the app |
 | --- | --- |
-| Try a walk | Choose **Steady walking**, **Slow walking**, or **More pressure at the front**. The simulator produces the steps; you can try all three while seated. |
-| Watch the foot-load map | Follow the inner and outer heel, outer midfoot, three areas under the ball of the foot, big toe and smaller toes as they load and unload. |
-| Read a session summary | See estimated steps and cadence, peak load by zone and how long each detected cycle spent loading and unloading. Select one sensor to see its signal over time. |
-| Follow the centre of load | Trace where the combined load was concentrated during stance. Compare individual cycles with the average path to see how consistently the simulated foot rolls forward. |
-| Replay a recording | Scrub to a moment, step through individual frames or play the walk at half, normal or double speed. |
-| Compare sessions and trends | Open two walks side by side to compare regional loading. In Insights, follow changes across recordings. Five eligible sessions in the same walking context establish a personal reference; different demos can have different progress counts. |
-| Keep or share a recording | SQLite stores sessions on the phone. Reopen them from History, delete a session, or export CSV or JSON with timestamps and sampling diagnostics for your own analysis. |
-| Get a walking report | Sign in and choose whether to send a session summary for rule-based observations, data-quality limitations and next steps. Raw frames stay on the phone during report generation. |
-| Ask Gemini to explain | A second consent allows an eligible simulated summary to be explained in plain language. The report identifies the generating model, and you can save the explanation as text for offline viewing. |
-| Check the prototype | Settings includes light and dark themes, storage information and a readiness lab. Run a local packet check or paste a capture to inspect the eight raw ADC channels before connecting hardware. |
+| **Three ways to walk** | Try steady walking, slower steps, or a walk that puts more pressure on the front of the foot. You can run each demo while seated. |
+| **Live foot map** | Watch eight areas light up across the heel, midfoot, ball of the foot and toes. A centre-of-load trace shows where the load concentrates as the step progresses. |
+| **A closer look at each step** | See estimated steps and cadence, time spent loading and unloading, and peak load by zone. Pick a zone to follow its signal through the recording. |
+| **Replay controls** | Pause on a step, move forward one frame, or replay the whole walk at half, normal or double speed. |
+| **Walks side by side** | Compare where the load landed in two sessions and follow trends in Insights. Five valid sessions from the same walking context establish a personal baseline. |
+| **Offline history** | Record and reopen walks on your phone without an account. Export timestamped sensor data as CSV or JSON, or delete a recording from History. |
+| **Optional walking reports** | Sign in and choose to share a session summary for a rule-based report. Give separate permission to ask Gemini for a plain-language explanation of a simulated walk, then save it as text to read offline. |
+| **Hardware readiness lab** | Run a packet check or paste an eight-channel capture to inspect raw ADC readings. Settings also shows local storage use and lets you choose a light or dark theme. |
 
-## Try it
+## Try a demo
 
-1. Open **SmartSol → Start walking session**, choose **Steady walking**, and record a demo.
-2. Open its **Session summary**. Compare the two heel zones with the big toe, then use replay to see when each reaches its peak.
-3. Record **More pressure at the front** and compare the two sessions. The change is easiest to see under the ball of the foot and toes.
-4. For a cloud explanation, open **Walking report** in a hosted build, sign in, and select the consent for the service you want to use.
+Choose **Start walking session → Steady walking** and save a recording. In **Session summary**, replay a step slowly and watch the heel load before the toes. Then record **More pressure at the front** and compare the two walks. Look at the ball of the foot first: that is where the second demo changes the pattern.
+
+To run the app from source, follow the [setup guide](docs/setup.md). The optional reporting service supports a [hosted Android build](docs/cloudflare-stage-4a.md) or a [local backend on Windows](docs/windows-backend-setup.md).
+
+## How it is built
+
+The **Flutter** app samples eight simulated zones at a target of **50 frames per second**. It saves each frame in **SQLite**, so replay can revisit the same instant you saw on the live map.
+
+For a hosted report, **Supabase** signs the user in and a **FastAPI** service on **Cloudflare Workers** analyses the selected summary. Raw recordings stay on the phone during report generation. For a Gemini explanation, the Worker sends approved demo facts to Google and checks the response before displaying it. The hosted build works independently of the development laptop.
+
+| Code | Purpose |
+| --- | --- |
+| [mobile](mobile/) | Android screens, recording, analysis, replay and export |
+| [backend](backend/) | Walking report rules, authentication and Gemini integration |
+| [ml](ml/) | Dataset validation, feature extraction and model experiments |
+| [firmware](firmware/) | ESP32 acquisition code for the planned eight-zone Velostat insole |
+| [docs](docs/) | Hardware design, software architecture and build guides |
+| [GitHub Actions](.github/workflows/) | Worker packaging and runtime checks |
+
+## What is simulated today
+
+- **Pressure.** Demo views convert a 0–100 load index into 0–400 simulated kPa. Physical pressure measurements require calibration of the assembled insole. [Hardware validation](docs/hardware-interface-and-validation.md) · [Calibration notes](docs/pressure-kpa-and-pre-hardware-pending.md)
+- **Gait.** Cadence, loading phases and the centre-of-load path are estimates. The prototype has no clinically validated diagnostic model. Live streaming from the physical insole remains a hardware milestone.
+- **Cloud availability.** New cloud reports require internet access. Gemini explanations also depend on provider availability and quota. Recording, replay and local insights work offline.
 
 <details>
-<summary>See the Android prototype</summary>
+<summary>Technical references and Android release signing</summary>
 
-| Home | Live recording | Session summary |
-| --- | --- | --- |
-| <img src="screenshots/home_dark.png" width="220" alt="SmartSol home screen in dark mode"> | <img src="screenshots/live_dark.png" width="220" alt="Live simulated foot-load display"> | <img src="screenshots/summary_dark.png" width="220" alt="Recorded session summary"> |
-
-These screenshots show earlier prototype screens. Labels have evolved as the app has been tested.
-
-</details>
-
-## How it works
-
-The simulator targets **50 frames per second**. Each frame carries a sequence number, timestamp and eight load values. The Flutter app records the frames locally, checks timing and estimates loading cycles. Replay uses the recorded sequence, so you can inspect the same step again.
-
-The hosted build uses **Supabase** for account sign-in and **FastAPI on Cloudflare Workers** for reports. The Worker verifies the access token and applies deterministic rules to the session summary. With separate permission it sends approved demo facts to Google, validates the structured response and returns it to the phone. A **Durable Object** coordinates shared and per-account Gemini limits. The hosted backend runs independently of the development laptop.
-
-The staging configuration selects **Gemini 3.5 Flash-Lite** first. On an upstream 503, the Worker can try **Gemini 3.6 Flash** once if time and quota permit. Generating a new cloud report needs connectivity and an available provider. Recording, replay, history and local analytics work offline.
-
-## Reading the measurements
-
-The simulator records load on a **0–100 index**. Demo views map each point to **4 simulated kPa** for visualization. Measuring physical pressure will require calibration of the assembled insole. The centre-of-load path and gait timing are estimates. SmartSol has no clinically validated diagnostic model.
-
-The planned insole uses eight Velostat sensing zones, a multiplexer and an ESP32. The repository includes firmware and bench-validation guidance. Calibration and end-to-end streaming from a physical insole into the app remain hardware milestones.
-
-## Build and explore
-
-| Location | What you’ll find |
-| --- | --- |
-| [Android app](mobile/) | Flutter screens, simulator, SQLite storage, replay, analytics and exports |
-| [Backend](backend/) | FastAPI routes, deterministic analysis, local Uvicorn server, Worker entry point and Gemini adapters |
-| [ML workspace](ml/) | Dataset validation, feature extraction and tools for experiments with suitable labelled data |
-| [Firmware](firmware/) | ESP32 multiplexed sensor acquisition |
-| [Documentation](docs/) | Setup, architecture, data contracts, hardware checks and deployment guides |
-| [GitHub Actions](.github/workflows/) | Linux checks for Worker packaging and runtime behaviour |
-
-Start with the [project setup guide](docs/setup.md). For reports, choose the [local Windows backend](docs/windows-backend-setup.md) or the [hosted Android build settings](docs/cloudflare-stage-4a.md). The Android build selects the backend at build time.
-
-For technical detail, read the [architecture](docs/architecture.md), [summary API contract](docs/backend-ml-contract.md), [Cloudflare handover](docs/SmartSol_Cloudflare_Handover.docx) and [Worker configuration](wrangler.toml). For the physical prototype, see the [hardware interface and validation guide](docs/hardware-interface-and-validation.md) and [pressure calibration notes](docs/pressure-kpa-and-pre-hardware-pending.md).
-
-### Android release signing
+Staging uses Gemini 3.5 Flash-Lite first. If Google returns HTTP 503, the Worker can try Gemini 3.6 Flash once when time and quota permit. A Durable Object coordinates shared and per-account generation limits. [Worker configuration](wrangler.toml) · [API contract](docs/backend-ml-contract.md) · [Architecture](docs/architecture.md) · [Cloudflare handover](docs/SmartSol_Cloudflare_Handover.docx)
 
 The source is public. Official release APKs use a private signing key held outside the checkout. A developer can build a debug APK with a local debug key. For a release build, Gradle reads `~/.smartsol-signing/key.properties`, containing `storeFile` (an absolute keystore path with forward slashes), `storePassword`, `keyAlias` and `keyPassword`. Supply your own signing identity when building your own distribution. Keep the official keystore and its passwords together in an encrypted backup. Distributing updates requires retaining that signing identity.
 
 To verify an official APK, run `apksigner verify --print-certs app-release.apk` with Android SDK Build Tools. The release certificate SHA-256 fingerprint is `FE:25:EC:DE:BB:3B:69:0D:5E:98:D7:27:89:84:87:CB:8F:AD:DE:C4:4A:05:9F:EB:E5:92:77:C0:D1:8F:AC:7B`. Ignore case and separators when comparing.
 
 An existing debug-signed installation cannot receive the release APK as an ordinary update. Uninstalling clears local SQLite history; export anything you need to keep before deciding to switch. CSV and JSON exports are for analysis and sharing; this guide does not claim they can restore app history.
+
+</details>
