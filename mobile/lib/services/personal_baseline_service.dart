@@ -2,18 +2,64 @@ import 'dart:math' as math;
 
 import '../models/personal_baseline.dart';
 import '../models/walking_session.dart';
+import 'demo_sensor_data_source.dart';
 
 /// Builds a local, within-person reference from valid sessions of one modality.
 /// A simulated reference remains demonstration-only and is never a health norm.
 class PersonalBaselineService {
   const PersonalBaselineService();
 
-  static bool contextsMatch(WalkingSession a, WalkingSession b) => [
-    'scenario',
-    'task',
-    'footwear',
-    'surface',
-  ].every((key) => a.context[key] == b.context[key]);
+  static String _scenario(WalkingSession session) =>
+      session.context['scenario'] ?? 'steady';
+
+  static String _task(WalkingSession session) =>
+      session.context['task'] ?? 'Walking demo';
+
+  DemoScenario? walkingDemoFor(WalkingSession session) {
+    if (!session.isSimulated || _task(session) != 'Walking demo') return null;
+    for (final demo in DemoScenario.walkingChoices) {
+      if (demo.name == _scenario(session)) return demo;
+    }
+    return null;
+  }
+
+  Map<DemoScenario, PersonalBaseline> walkingDemoProgress(
+    Iterable<WalkingSession> history,
+  ) => {
+    for (final demo in DemoScenario.walkingChoices)
+      demo: build(
+        history.where(
+          (session) =>
+              _scenario(session) == demo.name &&
+              _task(session) == 'Walking demo',
+        ),
+        isSimulated: true,
+      ),
+  };
+
+  static bool contextsMatch(WalkingSession a, WalkingSession b) {
+    // Footwear and surface were optional labels and never affected the simulator.
+    if (a.isSimulated && b.isSimulated) {
+      return _scenario(a) == _scenario(b) && _task(a) == _task(b);
+    }
+    return a.isSimulated == b.isSimulated &&
+        [
+          'scenario',
+          'task',
+          'footwear',
+          'surface',
+        ].every((key) => a.context[key] == b.context[key]);
+  }
+
+  /// Progress counts all matching saved sessions, including the viewed session
+  /// if it qualifies. Historical comparisons separately exclude that session.
+  PersonalBaseline progressFor(
+    WalkingSession session,
+    Iterable<WalkingSession> history,
+  ) => build(
+    history.where((candidate) => contextsMatch(session, candidate)),
+    isSimulated: session.isSimulated,
+  );
 
   /// Only completed, non-overlapping recordings preceding the selected session.
   Iterable<WalkingSession> priorSessionsFor(
@@ -22,12 +68,7 @@ class PersonalBaselineService {
   ) => history.where(
     (candidate) =>
         !identical(candidate, session) &&
-        [
-          'scenario',
-          'task',
-          'footwear',
-          'surface',
-        ].every((key) => candidate.context[key] == session.context[key]) &&
+        contextsMatch(session, candidate) &&
         (session.id == null || candidate.id != session.id) &&
         candidate.startedAt.isBefore(session.startedAt) &&
         !candidate.endedAt.isAfter(session.startedAt),

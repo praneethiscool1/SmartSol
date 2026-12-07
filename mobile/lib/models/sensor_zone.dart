@@ -13,20 +13,9 @@ enum SensorZone {
 }
 
 extension SensorZoneDetails on SensorZone {
-  String get label => switch (this) {
-    SensorZone.heelMedial => 'Heel medial',
-    SensorZone.heelLateral => 'Heel lateral',
-    SensorZone.midfootLateral => 'Lateral midfoot',
-    SensorZone.mth1 => 'MTH1',
-    SensorZone.mth2_3 => 'MTH2–3',
-    SensorZone.mth5 => 'MTH5',
-    SensorZone.bigToe => 'Big toe',
-    SensorZone.toes2_4 => 'Toes 2–4',
-  };
+  String get plainLabel => label;
 
-  /// Everyday wording for patient-facing screens. Use [label] (anatomical)
-  /// only in technical details.
-  String get plainLabel => switch (this) {
+  String get label => switch (this) {
     SensorZone.heelMedial => 'Heel (inner side)',
     SensorZone.heelLateral => 'Heel (outer side)',
     SensorZone.midfootLateral => 'Outer middle of foot',
@@ -34,17 +23,17 @@ extension SensorZoneDetails on SensorZone {
     SensorZone.mth2_3 => 'Ball of foot (middle)',
     SensorZone.mth5 => 'Ball of foot (outer side)',
     SensorZone.bigToe => 'Big toe',
-    SensorZone.toes2_4 => 'Other toes',
+    SensorZone.toes2_4 => 'Middle toes (2–4)',
   };
 
   String get shortLabel => switch (this) {
-    SensorZone.heelMedial => 'Heel M',
-    SensorZone.heelLateral => 'Heel L',
-    SensorZone.midfootLateral => 'Mid L',
-    SensorZone.mth1 => 'MTH1',
-    SensorZone.mth2_3 => 'MTH2–3',
-    SensorZone.mth5 => 'MTH5',
-    SensorZone.bigToe => 'Toe 1',
-    SensorZone.toes2_4 => 'Toes 2–4',
+    SensorZone.heelMedial => 'Inner heel',
+    SensorZone.heelLateral => 'Outer heel',
+    SensorZone.midfootLateral => 'Outer midfoot',
+    SensorZone.mth1 => 'Inner ball',
+    SensorZone.mth2_3 => 'Middle ball',
+    SensorZone.mth5 => 'Outer ball',
+    SensorZone.bigToe => 'Big toe',
+    SensorZone.toes2_4 => 'Middle toes',
   };
 }

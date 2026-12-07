@@ -77,9 +77,7 @@ void main() {
       // Verify header and disclaimer
       expect(find.text('Eight-zone loading distribution'), findsOneWidget);
       expect(
-        find.text(
-          'Peak pressure per zone in kPa. Simulated demo values are approximate, not calibrated measurements.',
-        ),
+        find.text('Simulated peak pressure per zone (kPa).'),
         findsOneWidget,
       );
 
@@ -112,38 +110,23 @@ void main() {
       expect(find.text('0 kPa'), findsNWidgets(8));
     });
 
-    testWidgets('toggles between Bars and Map (silhouette) views', (
+    testWidgets('zone distribution keeps the bars without another map', (
       tester,
     ) async {
-      final sampleAverages = <SensorZone, double>{SensorZone.heelMedial: 20.0};
-
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
+        const MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
-              child: ZoneDistributionCard(averageByZone: sampleAverages),
+              child: ZoneDistributionCard(
+                averageByZone: {SensorZone.heelMedial: 20},
+              ),
             ),
           ),
         ),
       );
-
-      // In Bars view, FootPressureMap is not in tree
       expect(find.byType(FootPressureMap), findsNothing);
-
-      // Tap 'Map' segment
-      await tester.tap(find.text('Map'));
-      await tester.pumpAndSettle();
-
-      // FootPressureMap should now be visible
-      expect(find.byType(FootPressureMap), findsOneWidget);
-
-      // Tap 'Bars' segment
-      await tester.tap(find.text('Bars'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(FootPressureMap), findsNothing);
-      expect(find.text(SensorZone.heelMedial.plainLabel), findsOneWidget);
+      expect(find.text('Map'), findsNothing);
+      expect(find.text(SensorZone.heelMedial.label), findsOneWidget);
     });
   });
 
@@ -288,24 +271,16 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Loading'), findsOneWidget);
-        expect(find.text('Mid-stance'), findsOneWidget);
+        expect(find.text('Mid-stance'), findsNothing);
         expect(find.text('Unloading'), findsOneWidget);
-
-        // Verify mid-stance is presented honestly as not independently detected
-        // rather than showing an artificial "0 ms (0.0%)"
-        expect(find.text('Not detected'), findsOneWidget);
-        expect(
-          find.text('Not independently detected by single-peak model'),
-          findsOneWidget,
-        );
 
         // Duration & percentage check: avg loading = (300 + 350)/2 = 325 ms
         expect(find.textContaining('325 ms'), findsOneWidget);
 
-        // Cadence and variability stats
+        // Cadence is retained; the two variability readings are hidden.
         expect(find.text('105 spm'), findsOneWidget);
-        expect(find.text('±4.5%'), findsOneWidget);
-        expect(find.text('±5.2%'), findsOneWidget);
+        expect(find.text('Step rhythm var.'), findsNothing);
+        expect(find.text('Peak load var.'), findsNothing);
 
         // Disclaimer
         expect(
@@ -345,6 +320,37 @@ void main() {
   // 4. BaselineSummaryCard Tests
   // ───────────────────────────────────────────────────────────────────────────
   group('BaselineSummaryCard', () {
+    testWidgets(
+      'identifies the viewed demo and shows the other baseline counts',
+      (tester) async {
+        final current = simulatedSession(context: const {'scenario': 'slower'});
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: BaselineSummaryCard(
+                  session: current,
+                  history: [
+                    current,
+                    simulatedSession(daysAgo: 1).withId(2),
+                    simulatedSession(daysAgo: 2).withId(3),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Slow walking'), findsOneWidget);
+        expect(find.text('1 of 5 valid sessions recorded'), findsOneWidget);
+        expect(find.text('Other walking demos'), findsOneWidget);
+        expect(find.text('Steady walking'), findsOneWidget);
+        expect(find.text('2/5'), findsOneWidget);
+        expect(find.text('More pressure at the front'), findsOneWidget);
+        expect(find.text('0/5'), findsOneWidget);
+      },
+    );
+
     testWidgets('shows progress when fewer than 5 valid prior sessions exist', (
       tester,
     ) async {
@@ -370,7 +376,7 @@ void main() {
       expect(find.text('2 of 5 valid sessions recorded'), findsOneWidget);
       expect(
         find.textContaining(
-          'Personal reference profile is not yet established. Complete 3 more valid walking sessions',
+          'To build your baseline, record 3 more valid walking sessions',
         ),
         findsOneWidget,
       );
@@ -409,7 +415,7 @@ void main() {
         expect(find.textContaining('Consistent with baseline'), findsOneWidget);
         expect(
           find.textContaining(
-            'Within-person reference from simulated sessions. Demonstrates longitudinal tracking; not a clinical norm or diagnostic evaluation.',
+            'This is a personal reference, not a clinical norm or diagnosis.',
           ),
           findsOneWidget,
         );
@@ -459,7 +465,7 @@ void main() {
           150,
         );
         expect(find.text('Plantar Load & CoL Tracking'), findsOneWidget);
-        expect(find.text('Peak Pressure Map'), findsOneWidget);
+        expect(find.text('Foot load map'), findsOneWidget);
 
         // Bring the toggle into view before interacting with it.
         await tester.scrollUntilVisible(find.text('Trajectory'), 100);
@@ -467,7 +473,7 @@ void main() {
         await tester.tap(find.text('Trajectory'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Estimated Centre of Load (CoL)'), findsOneWidget);
+        expect(find.text('Estimated load path'), findsOneWidget);
         expect(find.text('Heel contact (Start)'), findsOneWidget);
         expect(find.text('Toe-off (End)'), findsOneWidget);
         expect(

@@ -29,12 +29,14 @@ sys.meta_path.insert(0, ImportGuard())
 workers = ModuleType('workers')
 workers.DurableObject = object
 workers.Response = object
-workers.asgi = type('ASGI', (), {'entrypoint': staticmethod(lambda app: app)})
+workers.Request = object
+workers.WorkerEntrypoint = object
+workers.asgi = object
 sys.modules['workers'] = workers
 
 sys.path.insert(0, 'backend')
 from worker import Default, app
-assert Default is app
+assert issubclass(Default, workers.WorkerEntrypoint)
 assert not app.state.explanation_provider.status().configured
 """
     result = subprocess.run(

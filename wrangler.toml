@@ -6,16 +6,17 @@ workers_dev = false
 preview_urls = false
 
 [vars]
-# Replace through the restricted staging deployment configuration.
-AUTH_ISSUER = "https://lvylxloenuwzyraxpddu.supabase.co/auth/v1"
-AUTH_PUBLIC_JWKS = '''
-{"keys":[{"alg":"ES256","crv":"P-256","ext":true,"key_ops":["verify"],"kid":"ed9ec13d-6f3d-4c41-bfb5-a2b427ba0ec1","kty":"EC","use":"sig","x":"CZwea4fXsFJfqDh2snfYFEjnyfbhwTJTGrb16i_5cnk","y":"nLI-7ark1ZaOiyIf2DZKPr1zCg9u6f9aLYtGz2WUUuQ"}]}
-'''
-GEMINI_MODEL = "gemini-3.6-flash"
-GEMINI_REQUEST_TIMEOUT_SECONDS = "60"
+AUTH_ACCESS_MODE = "approved_testers"
+# Public issuer and verification keys for the active staging project.
+AUTH_ISSUER = "https://lvyxloenuwyzyraxpddu.supabase.co/auth/v1"
+AUTH_PUBLIC_JWKS = '''{"keys":[{"alg":"ES256","crv":"P-256","ext":true,"key_ops":["verify"],"kid":"ed9ec13d-6f3d-4c41-bfb5-a2b427ba0ec1","kty":"EC","use":"sig","x":"CZwea4fXsFJfqDh2snfYFEjnyfbhwTJTGrb16i_5cnk","y":"nLI-7ark1ZaOiyIf2DZKPr1zCg9u6f9aLYtGz2WUUuQ"}]}'''
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
+GEMINI_REQUEST_TIMEOUT_SECONDS = "120"
 GEMINI_MAX_OUTPUT_TOKENS = "2048"
 GEMINI_MAX_REQUESTS_PER_MINUTE = "5"
-GEMINI_THINKING_LEVEL = "low"
+GEMINI_THINKING_LEVEL = "minimal"
+GEMINI_STREAM_RESPONSE = "false"
 
 GEMINI_MAX_USER_REQUESTS_PER_MINUTE = "2"
 

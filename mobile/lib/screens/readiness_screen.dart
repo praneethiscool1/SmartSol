@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/sensor_zone.dart';
 import '../services/firmware_csv_decoder.dart';
 
 class ReadinessScreen extends StatefulWidget {
@@ -9,18 +10,39 @@ class ReadinessScreen extends StatefulWidget {
 }
 
 class _ReadinessScreenState extends State<ReadinessScreen> {
-  String? _result;
-  void _runPacketCheck() {
+  FirmwareCsvDecoder? _result;
+  RawSensorPacket? _latest;
+  bool _practice = true;
+  static const _maxCsvCharacters = 64000;
+  final _csv = TextEditingController();
+
+  @override
+  void dispose() {
+    _csv.dispose();
+    super.dispose();
+  }
+
+  void _runPacketCheck({required bool practice}) {
+    String row(int seq, {int rail = 0, int flat = 0}) =>
+        '${seq * 20},$seq,100,200,300,400,500,600,700,800,$rail,$flat\n';
+    final text = practice
+        ? '${row(0)}${row(1)}${row(3, rail: 2, flat: 16)}${row(3)}bad packet\n'
+        : _csv.text;
     final decoder = FirmwareCsvDecoder();
-    String row(int seq) =>
-        '${seq * 20},$seq,100,200,300,400,500,600,700,800,0x00,0x00\n';
-    final text = '${row(0)}${row(1)}${row(3)}${row(3)}bad packet\n';
-    decoder.addChunk(text.substring(0, 17));
-    decoder.addChunk(text.substring(17));
-    setState(
-      () => _result =
-          '${decoder.acceptedPackets} accepted · ${decoder.missingPackets} missing · ${decoder.rejectedLines} rejected. Expected: 3 accepted, 1 missing, 2 rejected. Synthetic packets only; no device was contacted.',
-    );
+    RawSensorPacket? latest;
+    for (var start = 0; start < text.length; start += 512) {
+      final end = (start + 512).clamp(0, text.length);
+      final packets = decoder.addChunk(text.substring(start, end));
+      if (packets.isNotEmpty) latest = packets.last;
+    }
+    // Captures copied from a terminal may omit the final newline.
+    final last = decoder.addChunk('\n');
+    if (last.isNotEmpty) latest = last.last;
+    setState(() {
+      _result = decoder;
+      _latest = latest;
+      _practice = practice;
+    });
   }
 
   @override
@@ -80,19 +102,67 @@ class _ReadinessScreenState extends State<ReadinessScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Packet fault workbench',
+                  'Insole channel check',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const Text(
-                  'Exercises the current firmware CSV decoder with split chunks, a missing sequence, a duplicate and a malformed line. Raw ADC is kept separate from normalized app values.',
+                  'Check eight raw channels using practice data or a pasted ESP32 capture. This check works offline and reports raw values and firmware flags.',
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: _runPacketCheck,
+                  onPressed: () => _runPacketCheck(practice: true),
                   icon: const Icon(Icons.play_arrow),
                   label: const Text('Run local packet check'),
                 ),
-                if (_result != null) SelectableText(_result!),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _csv,
+                  maxLength: _maxCsvCharacters,
+                  minLines: 2,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'ESP32 CSV capture',
+                    hintText: 'Paste a short capture from the serial monitor',
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _runPacketCheck(practice: false),
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: const Text('Check pasted capture'),
+                ),
+                if (_result case final result?) ...[
+                  const SizedBox(height: 12),
+                  Text(_practice ? 'Built-in practice data' : 'Pasted capture'),
+                  Text(
+                    '${result.acceptedPackets} accepted, '
+                    '${result.missingPackets} missing, '
+                    '${result.rejectedLines} rejected',
+                  ),
+                  if (_latest case final packet?) ...[
+                    const Text('Latest packet (raw ADC counts)'),
+                    for (var zone = 0; zone < packet.adc.length; zone++)
+                      Builder(
+                        builder: (context) {
+                          final mask = 1 << zone;
+                          final flags = [
+                            if (packet.nearRailMask & mask != 0)
+                              'Near ADC rail',
+                            if (packet.staticMask & mask != 0) 'Flat channel',
+                          ];
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(SensorZone.values[zone].label),
+                            subtitle: flags.isEmpty
+                                ? null
+                                : Text(flags.join(', ')),
+                            trailing: Text('${packet.adc[zone]}'),
+                          );
+                        },
+                      ),
+                  ] else
+                    const Text('No valid packets. Check the CSV format.'),
+                ],
               ],
             ),
           ),

@@ -4,6 +4,7 @@ import '../controllers/session_controller.dart';
 import '../models/personal_baseline.dart';
 import '../models/sensor_zone.dart';
 import '../models/walking_session.dart';
+import '../services/demo_sensor_data_source.dart';
 import '../services/personal_baseline_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
@@ -63,15 +64,8 @@ class HomeScreen extends StatelessWidget {
                   ) /
                   totalSessions;
 
-        // Baseline computation
-        final baseline = const PersonalBaselineService().build(
-          latest == null
-              ? sessions
-              : sessions.where(
-                  (s) => PersonalBaselineService.contextsMatch(s, latest),
-                ),
-          isSimulated: true,
-        );
+        final baselineByDemo = const PersonalBaselineService()
+            .walkingDemoProgress(sessions);
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -108,7 +102,7 @@ class HomeScreen extends StatelessWidget {
                       Text(
                         latest != null
                             ? 'Last demo: ${formatSessionDate(latest.startedAt)}'
-                            : 'Precision gait & plantar load monitoring',
+                            : 'Explore eight zones of foot load',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -128,6 +122,16 @@ class HomeScreen extends StatelessWidget {
               onOpenLiveSession: onOpenLiveSession,
             ),
             const SizedBox(height: 20),
+
+            OutlinedButton.icon(
+              onPressed: () async {
+                final example = await buildExampleSession();
+                if (context.mounted) await onOpenSession(example);
+              },
+              icon: const Icon(Icons.play_circle_outline),
+              label: const Text('Try an example'),
+            ),
+            const SizedBox(height: 12),
 
             // Key Metrics Overview (3 metrics)
             Row(
@@ -165,7 +169,7 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 20),
 
             // Personal Baseline Section
-            _PersonalBaselineCard(baseline: baseline),
+            _PersonalBaselineCard(baselines: baselineByDemo),
             const SizedBox(height: 24),
 
             // Recent Session Activity
@@ -557,68 +561,48 @@ class _StatMetricTile extends StatelessWidget {
 }
 
 class _PersonalBaselineCard extends StatelessWidget {
-  const _PersonalBaselineCard({required this.baseline});
+  const _PersonalBaselineCard({required this.baselines});
 
-  final PersonalBaseline baseline;
+  final Map<DemoScenario, PersonalBaseline> baselines;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final semantic = context.semanticColors;
-
-    final isEstablished = baseline.isEstablished;
-    final count = baseline.sessionCount;
-    final requiredCount = baseline.requiredSessionCount;
-    final meanMetric = baseline.metrics['Mean load index'];
-
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(
-                  isEstablished
-                      ? Icons.verified_outlined
-                      : Icons.pending_actions_outlined,
-                  size: 20,
-                  color: isEstablished
-                      ? semantic.successColor
-                      : colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    isEstablished
-                        ? 'Personal baseline established'
-                        : 'Establishing personal baseline ($count/$requiredCount)',
-                    style: theme.textTheme.titleSmall,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
+          children: [
             Text(
-              isEstablished
-                  ? 'Your baseline reference is established from $count simulated sessions (demo kPa scale). Baseline mean pressure: ${meanMetric != null ? formatPressure(meanMetric.mean) : '—'}.'
-                  : 'Record at least $requiredCount valid walking sessions to establish your individual reference load profile.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              'Personal baseline by demo',
+              style: theme.textTheme.titleSmall,
             ),
-            if (!isEstablished) ...<Widget>[
-              const SizedBox(height: 10),
-              ClipRRect(
+            const SizedBox(height: 6),
+            const Text(
+              'Each demo builds its own baseline from five valid recordings.',
+            ),
+            for (final entry in baselines.entries) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: Text(entry.key.label)),
+                  Text(
+                    entry.value.isEstablished
+                        ? 'Ready'
+                        : '${entry.value.sessionCount}/${entry.value.requiredSessionCount}',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(
+                value:
+                    (entry.value.sessionCount /
+                            entry.value.requiredSessionCount)
+                        .clamp(0.0, 1.0),
+                minHeight: 5,
                 borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: (count / requiredCount).clamp(0.0, 1.0),
-                  minHeight: 6,
-                  backgroundColor: colorScheme.surfaceContainerHigh,
-                  color: colorScheme.primary,
-                ),
+                semanticsLabel: entry.key.label,
               ),
             ],
           ],

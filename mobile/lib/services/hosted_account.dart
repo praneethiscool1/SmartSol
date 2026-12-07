@@ -26,7 +26,8 @@ class HostedAccount {
   HostedAccount(this._auth);
   final GoTrueClient _auth;
 
-  bool get signedIn => _auth.currentSession != null;
+  bool get signedIn => userId != null;
+  String? get userId => _auth.currentSession?.user.id;
   Stream<AuthState> get changes => _auth.onAuthStateChange;
   Future<AuthResponse>? _refresh;
 

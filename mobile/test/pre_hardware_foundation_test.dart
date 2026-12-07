@@ -251,6 +251,15 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      await tester.tap(find.byType(DropdownButtonFormField<DemoScenario>));
+      await tester.pumpAndSettle();
+      expect(find.text('Slow walking'), findsOneWidget);
+      expect(find.text('More pressure at the front'), findsOneWidget);
+      expect(find.text('Packet gaps'), findsNothing);
+      expect(find.text('Saturated channel'), findsNothing);
+      await tester.tap(find.text('Slow walking'));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(
         MaterialApp(
           theme: dark ? ThemeData.dark() : ThemeData.light(),
@@ -263,7 +272,7 @@ void main() {
       await tester.tap(find.text('Run local packet check'));
       await tester.pump();
       expect(
-        find.textContaining('3 accepted · 1 missing · 2 rejected'),
+        find.textContaining('3 accepted, 1 missing, 2 rejected'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

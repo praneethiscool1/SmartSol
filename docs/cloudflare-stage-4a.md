@@ -34,3 +34,65 @@ For the default local app omit those defines. The hosted APK stores the Supabase
 2. Request a real Gemini explanation. Record only the result and safe error category. Measure Worker CPU separately from network and wall-clock time.
 3. Check expired/invalid credentials, refresh, sign-out, quota rejection and offline fallback.
 4. Repeat both real operations from an independently installed APK using a second approved account. Run both devices with the user's PC fully off. These checks remain pending until Stage 4B.
+
+## Staging email-code confirmation
+
+The staging Worker serves `GET /auth/confirm` when `SUPABASE_PUBLISHABLE_KEY`
+contains the staging project's publishable client key. Keep the signup email
+confirmation requirement enabled. In **Authentication → URL Configuration**,
+set **Site URL** to the exact staging HTTPS origin plus `/auth/confirm`.
+
+In **Authentication → Email Templates → Confirm sign up**, use this body:
+
+```html
+<h2>Confirm your SmartSol email</h2>
+<p>Your confirmation code is <strong>{{ .Token }}</strong>.</p>
+<p><a href="{{ .SiteURL }}">Open the SmartSol confirmation page</a>.</p>
+<p>Enter the email address you signed up with and the code above. Then return to SmartSol and sign in.</p>
+<p>If you did not request a SmartSol account, ignore this message.</p>
+```
+
+The browser submits the address and code directly to the project's Supabase
+verification endpoint when the user presses **Confirm email**. The link does
+not carry a code or confirm an account on its own. In the default
+`approved_testers` mode, separately list approved tester UIDs on the Worker.
+
+## Automatic access for verified accounts
+
+Set the hosted Worker's non-secret `AUTH_ACCESS_MODE` to `verified_email`
+and set `SUPABASE_PUBLISHABLE_KEY` to the project's publishable client key.
+Keep email confirmation enabled and anonymous sign-ins disabled in Supabase.
+Use custom SMTP for confirmation mail to people outside the project team.
+
+For each protected request, the Worker first verifies the existing signed
+JWT. It then asks the configured Supabase Auth project for the signed-in
+user, and checks that the returned user ID matches the token and the account
+has a confirmed email. User-editable metadata does not grant access. The
+lookup receives the signed-in user's token and does not receive any session
+summary. If Supabase cannot verify the account, the request fails closed.
+The existing ingress limits, per-user Gemini limit, shared Gemini limit,
+simulated-data restriction, and separate consent continue to apply.
+
+This policy applies to any verified account in the project's Auth directory.
+The APK carries no special proof of membership. The previous tester list is
+retained for rollback. Set `AUTH_ACCESS_MODE` back to `approved_testers` to
+restore UID-based access without rebuilding the APK.
+
+
+### Self-service enrollment check
+
+In Supabase, open **Authentication > Emails > SMTP Settings**. Enable custom
+SMTP using the host, port and credentials from the team's approved transactional
+email provider and a verified sender. Enter the credentials only in Supabase.
+Set up sender DNS as required by the provider. Keep **Confirm email** enabled.
+The default **Confirm sign up** template is sufficient for the link flow when
+the Site URL points to the hosted SmartSol **/auth/confirm** page. Use the newest
+email when checking redirects.
+
+Use an inbox outside the Supabase organization and a fresh app install. Verify
+that the account cannot sign in until it confirms the email, then sign in and
+complete hosted analysis and optional Gemini with their respective consents
+while the development laptop is switched off. Use a simulated session. If cloud
+requests return an access error after sign-in, check the live Worker's access
+mode. The repository's conservative **approved_testers** default must be
+overridden to **verified_email** for self-service staging.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:smartsol_mobile/services/backend_client.dart';
@@ -99,6 +101,161 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('a successful Gemini report displays without backend analysis', (
+    tester,
+  ) async {
+    final response = Completer<BackendGeminiExplanation>();
+    final gateway = _GeminiReadyGateway(explanation: response.future);
+    final controller = _controller();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AiReportScreen(
+          controller: controller,
+          session: simulatedSession(),
+          backend: gateway,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Send this summary for local backend analysis'),
+      250,
+    );
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.scrollUntilVisible(
+      find.text('Allow a Gemini cloud explanation for this demo'),
+      250,
+    );
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.scrollUntilVisible(
+      find.text('Generate Gemini explanation'),
+      250,
+    );
+    await tester.tap(find.text('Generate Gemini explanation'));
+    await tester.pump();
+    expect(find.text('Generating Gemini explanation…'), findsOneWidget);
+
+    response.complete(
+      const BackendGeminiExplanation(
+        model: 'gemini-3.6-flash',
+        reportTitle: 'Simulated walk explanation',
+        sessionSummary: 'A summary of eight simulated zones.',
+        keyObservations: ['The example is simulated.'],
+        baselineExplanation: 'There is no comparison in this demo.',
+        metricExplanations: ['Values are demo estimates.'],
+        dataQualityExplanation: 'Simulated input.',
+        safeNextSteps: ['Review the demo summary.'],
+        professionalAssessmentGuidance:
+            'Ask a qualified professional about persistent symptoms.',
+        limitations: ['Educational demonstration.'],
+        isDemo: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Generating Gemini explanation…'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Gemini-generated explanation'),
+      160,
+    );
+    expect(find.text('Gemini-generated explanation'), findsOneWidget);
+    expect(find.text('Simulated walk explanation'), findsOneWidget);
+    expect(gateway.geminiCalls, 1);
+    expect(gateway.analysisCalls, 0);
+    controller.dispose();
+  });
+
+  testWidgets(
+    'a stalled Gemini request shows the error without a duplicate report',
+    (tester) async {
+      final response = Completer<BackendGeminiExplanation>();
+      final gateway = _GeminiReadyGateway(explanation: response.future);
+      final controller = _controller();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AiReportScreen(
+            controller: controller,
+            session: simulatedSession(),
+            backend: gateway,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Send this summary for local backend analysis'),
+        250,
+      );
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.scrollUntilVisible(
+        find.text('Allow a Gemini cloud explanation for this demo'),
+        250,
+      );
+      await tester.tap(find.byType(Checkbox).last);
+      final generate = find.text('Generate Gemini explanation');
+      await tester.scrollUntilVisible(generate, 250);
+      await tester.tap(generate);
+      await tester.pump();
+      expect(
+        find.textContaining('Generating Gemini explanation'),
+        findsOneWidget,
+      );
+      expect(find.text('On-device walking report'), findsNothing);
+
+      response.completeError(
+        const BackendResponseException('Deadline exceeded', statusCode: 504),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('On-device walking report'), findsNothing);
+      expect(find.textContaining('Gemini took too long'), findsOneWidget);
+      expect(find.text('Gemini-generated explanation'), findsNothing);
+      expect(gateway.geminiCalls, 1);
+    },
+  );
+
+  testWidgets('a Gemini gateway error keeps the local report available', (
+    tester,
+  ) async {
+    final controller = _controller();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AiReportScreen(
+          controller: controller,
+          session: simulatedSession(),
+          backend: _GeminiReadyGateway(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Send this summary for local backend analysis'),
+      250,
+    );
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.scrollUntilVisible(
+      find.text('Allow a Gemini cloud explanation for this demo'),
+      250,
+    );
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.scrollUntilVisible(
+      find.text('Generate Gemini explanation'),
+      250,
+    );
+    await tester.tap(find.text('Generate Gemini explanation'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Gemini could not provide an explanation'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('could not produce a valid explanation'),
+      findsNothing,
+    );
+    await tester.scrollUntilVisible(find.text('What we noticed'), 250);
+    expect(find.text('What we noticed'), findsOneWidget);
+    controller.dispose();
+  });
+
   testWidgets('hosted reports require two separate consent choices', (
     tester,
   ) async {
@@ -182,7 +339,7 @@ class _FakeGateway implements BackendGateway {
     BackendSessionAnalysisRequest request,
   ) async {
     analysisCalls++;
-    throw UnimplementedError();
+    throw const BackendResponseException('Unavailable', statusCode: 502);
   }
 
   @override
@@ -228,6 +385,9 @@ class _OfflineGateway extends _FakeGateway {
 }
 
 class _GeminiReadyGateway extends _FakeGateway {
+  _GeminiReadyGateway({this.explanation});
+
+  final Future<BackendGeminiExplanation>? explanation;
   var geminiCalls = 0;
 
   @override
@@ -244,6 +404,7 @@ class _GeminiReadyGateway extends _FakeGateway {
     BackendGeminiExplanationRequest request,
   ) async {
     geminiCalls++;
-    throw UnimplementedError();
+    if (explanation case final pending?) return pending;
+    throw const BackendResponseException('Unavailable', statusCode: 502);
   }
 }

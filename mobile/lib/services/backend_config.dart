@@ -10,7 +10,7 @@ class BackendConfig {
     ),
     this.hosted = const bool.fromEnvironment('SMARTSOL_HOSTED'),
     this.timeout = const Duration(seconds: 15),
-    this.aiTimeout = const Duration(seconds: 75),
+    this.aiTimeout = const Duration(seconds: 150),
   });
 
   final String baseUrl;

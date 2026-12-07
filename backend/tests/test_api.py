@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from backend.app.main import app
-from backend.app.schemas.session import ZoneSummary
+from backend.app.schemas.session import MAX_BASELINE_SESSIONS, MAX_DETECTED_CYCLES, ZoneSummary
 
 
 def _request(method: str, path: str, **kwargs: object) -> httpx.Response:
@@ -120,3 +120,45 @@ def test_unknown_region_is_rejected():
     payload["regional_load_indices"]["invented_region"] = 10
     response = _request("POST", "/api/v1/analyze-session", json=payload)
     assert response.status_code == 422
+
+def test_validation_does_not_echo_inputs_or_unknown_field_names():
+    payload = _payload()
+    payload["private_unknown_field"] = "private rejected value"
+    payload["regional_load_indices"]["private_region_name"] = "private region value"
+    payload["gait_metrics"]["detected_cycle_count"] = "private count value"
+
+    response = _request("POST", "/api/v1/analyze-session", json=payload)
+    assert response.status_code == 422
+    assert "private" not in response.text
+    locations = {tuple(item["loc"]) for item in response.json()["detail"]}
+    assert ("body", "<field>") in locations
+    assert ("body", "regional_load_indices", "<field>") in locations
+    assert ("body", "gait_metrics", "detected_cycle_count") in locations
+
+
+@pytest.mark.parametrize(("group", "field"), [
+    ("gait_metrics", "detected_cycle_count"),
+    ("baseline_comparison", "baseline_session_count"),
+])
+def test_extreme_observation_counts_return_field_errors(group, field):
+    payload = _payload()
+    payload[group] = {field: 10**600}
+    if group == "baseline_comparison":
+        payload[group]["mean_load_percent_difference"] = 10
+    response = _request("POST", "/api/v1/analyze-session", json=payload)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", group, field]
+
+
+def test_largest_allowed_counts_keep_observations_within_response_schema():
+    payload = _payload()
+    payload["gait_metrics"]["detected_cycle_count"] = MAX_DETECTED_CYCLES
+    payload["baseline_comparison"] = {
+        "baseline_session_count": MAX_BASELINE_SESSIONS,
+        "mean_load_percent_difference": 1e308,
+    }
+    response = _request("POST", "/api/v1/analyze-session", json=payload)
+    assert response.status_code == 200
+    observations = response.json()["observations"]
+    assert len(observations) == 3
+    assert all(len(observation["message"]) <= 500 for observation in observations)

@@ -102,7 +102,8 @@ void _simulatorIsolateEntryPoint(_SimulatorInitParams params) {
           timer?.cancel();
           timer = null;
           stopwatch.stop();
-          message.replyPort?.send(
+          // Acknowledge on the frame port so every earlier frame is delivered first.
+          params.mainSendPort.send(
             _SimulatorStatsMessage(
               callbacksExecuted: callbacksExecuted,
               framesGenerated: framesGenerated,
@@ -133,13 +134,15 @@ class SimulatedSensorDataSource implements SensorDataSource {
   final Duration _sampleInterval;
   final bool useBackgroundIsolate;
   final StreamController<SensorFrame> _controller =
-      StreamController<SensorFrame>.broadcast();
+      StreamController<SensorFrame>.broadcast(sync: true);
 
   // Background Isolate state
   Isolate? _isolate;
   ReceivePort? _receivePort;
   StreamSubscription<dynamic>? _receivePortSubscription;
   SendPort? _commandPort;
+  Completer<void>? _stopAcknowledged;
+  Future<void>? _stopWork;
 
   // Fallback inline timer state (when useBackgroundIsolate == false)
   Timer? _inlineTimer;
@@ -217,6 +220,7 @@ class SimulatedSensorDataSource implements SensorDataSource {
           _callbacksExecuted = message.callbacksExecuted;
           _framesGenerated = message.framesGenerated;
           _framesEmitted = message.framesEmitted;
+          _stopAcknowledged?.complete();
         }
       });
 
@@ -292,30 +296,22 @@ class SimulatedSensorDataSource implements SensorDataSource {
   }
 
   @override
-  Future<void> stop() async {
-    if (_status == SensorStreamStatus.idle) return;
-    _activeStopwatch.stop();
+  Future<void> stop() => _stopWork ??= _stop().whenComplete(() {
+    _stopWork = null;
+  });
 
-    if (useBackgroundIsolate) {
-      if (_commandPort != null) {
-        final replyPort = ReceivePort();
-        _commandPort!.send(
-          _SimulatorCommand(_SimulatorCommandType.stop, replyPort.sendPort),
-        );
-        try {
-          final reply = await replyPort.first.timeout(
-            const Duration(milliseconds: 300),
-          );
-          if (reply is _SimulatorStatsMessage) {
-            _callbacksExecuted = reply.callbacksExecuted;
-            _framesGenerated = reply.framesGenerated;
-            _framesEmitted = reply.framesEmitted;
-          }
-        } catch (_) {
-        } finally {
-          replyPort.close();
-        }
+  Future<void> _stop() async {
+    if (_status == SensorStreamStatus.idle) return;
+    try {
+      if (useBackgroundIsolate && _commandPort != null) {
+        final acknowledgement = Completer<void>();
+        _stopAcknowledged = acknowledgement;
+        _commandPort!.send(const _SimulatorCommand(_SimulatorCommandType.stop));
+        await acknowledgement.future.timeout(const Duration(milliseconds: 300));
       }
+    } finally {
+      _activeStopwatch.stop();
+      _stopAcknowledged = null;
       await _receivePortSubscription?.cancel();
       _receivePortSubscription = null;
       _receivePort?.close();
@@ -323,19 +319,22 @@ class SimulatedSensorDataSource implements SensorDataSource {
       _commandPort = null;
       _isolate?.kill();
       _isolate = null;
-    } else {
       _inlineTimer?.cancel();
       _inlineTimer = null;
+      _status = SensorStreamStatus.idle;
+      _streamStartTime = null;
     }
-
-    _status = SensorStreamStatus.idle;
-    _streamStartTime = null;
   }
 
   @override
   Future<void> dispose() async {
-    await stop();
-    await _controller.close();
+    try {
+      await stop();
+    } on TimeoutException {
+      // Stop already released the isolate and timer. There is no session to save here.
+    } finally {
+      await _controller.close();
+    }
   }
 
   /// Evaluates the correlated eight-zone waveform for a given elapsed duration.

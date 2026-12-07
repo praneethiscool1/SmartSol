@@ -7,6 +7,7 @@ import 'package:smartsol_mobile/repositories/session_repository.dart';
 import 'package:smartsol_mobile/services/analytics_service.dart';
 import 'package:smartsol_mobile/services/in_memory_session_storage.dart';
 import 'package:smartsol_mobile/services/sensor_data_source.dart';
+import 'package:smartsol_mobile/services/simulated_sensor_data_source.dart';
 
 void main() {
   test(
@@ -82,6 +83,30 @@ void main() {
       }
 
       controller.dispose();
+    },
+  );
+
+  test(
+    'saves a simulator frame delivered during the stop acknowledgement',
+    () async {
+      final source = _DrainingSimulator();
+      final controller = SessionController(
+        repository: SessionRepository(InMemorySessionStorage()),
+        sensorSource: source,
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      expect(await controller.start(), isTrue);
+      source.emit(_frame(0));
+
+      final saving = controller.stop();
+      expect(controller.phase, SessionPhase.saving);
+      final session = (await saving)!;
+      expect(session.frames.map((frame) => frame.sequence), [0, 1]);
+      expect(controller.framesReceived, 2);
+      expect(controller.framesAccepted, 2);
+      expect(controller.framesPersisted, 2);
+      expect(session.diagnostics?.hasDroppedFrames, isFalse);
     },
   );
 
@@ -173,4 +198,34 @@ class _ManualSensorDataSource implements SensorDataSource {
 
   @override
   Future<void> dispose() => _controller.close();
+}
+
+class _DrainingSimulator extends SimulatedSensorDataSource {
+  _DrainingSimulator()
+    : super(
+        useBackgroundIsolate: false,
+        sampleInterval: const Duration(hours: 1),
+      );
+
+  final _stream = StreamController<SensorFrame>.broadcast(sync: true);
+
+  @override
+  Stream<SensorFrame> get frames => _stream.stream;
+
+  void emit(SensorFrame frame) => _stream.add(frame);
+
+  @override
+  Future<void> stop() async {
+    if (status == SensorStreamStatus.streaming) {
+      await Future<void>.value();
+      emit(_frame(1));
+    }
+    await super.stop();
+  }
+
+  @override
+  Future<void> dispose() async {
+    await super.dispose();
+    await _stream.close();
+  }
 }

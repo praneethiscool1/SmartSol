@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+import '../services/session_export_service.dart';
 
 import '../controllers/session_controller.dart';
 import '../models/backend_models.dart';
@@ -135,9 +139,9 @@ class _AiReportScreenState extends State<AiReportScreen> {
       if (!mounted) return;
       setState(() {
         _requestMessage = error.statusCode == 502
-            ? 'Gemini received the request but could not produce a valid explanation. Your local SmartSol analysis remains available. Please try again.'
+            ? 'Gemini could not provide an explanation right now. Your local SmartSol analysis remains available. Please try again later.'
             : (error.statusCode == 504
-                  ? 'Gemini request timed out upstream. Your local SmartSol analysis remains available. Please try again.'
+                  ? 'Gemini took too long and did’t return an explanation.'
                   : 'Gemini explanation is unavailable: ${error.message} Your local SmartSol analysis remains available.');
       });
     } catch (_) {
@@ -191,7 +195,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
   Widget build(BuildContext context) {
     final localInsights = widget.controller.insightsFor(widget.session);
     return Scaffold(
-      appBar: AppBar(title: const Text('SmartSol AI report')),
+      appBar: AppBar(title: const Text('Walking report')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -204,8 +208,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
               child: Text(
                 '${formatDuration(widget.session.activeDuration)} of walking • '
                 '${widget.session.metrics.estimatedSteps} estimated steps • '
-                'peak pressure ${formatPressure(widget.session.metrics.peakLoad)}'
-                '${widget.session.isSimulated ? " (demo — simulated pressure)" : " (not calibrated)"}',
+                '${widget.session.isSimulated ? "Simulated peak pressure" : "Peak load"} '
+                '${formatSessionPressure(widget.session.metrics.peakLoad, isSimulated: widget.session.isSimulated)}',
               ),
             ),
             const SizedBox(height: 14),
@@ -228,13 +232,15 @@ class _AiReportScreenState extends State<AiReportScreen> {
                           onPressed: _analysing || _explaining
                               ? null
                               : () async {
+                                  final previousUser = account.userId;
                                   await showDialog<void>(
                                     context: context,
                                     barrierDismissible: false,
                                     builder: (_) =>
                                         HostedAccountDialog(account: account),
                                   );
-                                  if (mounted) {
+                                  if (mounted &&
+                                      previousUser != account.userId) {
                                     setState(() {
                                       _consent = false;
                                       _geminiConsent = false;
@@ -322,6 +328,10 @@ class _AiReportScreenState extends State<AiReportScreen> {
               const SizedBox(height: 12),
               _MessageCard(message: message, caution: true),
             ],
+            if (_geminiExplanation case final explanation?) ...<Widget>[
+              const SizedBox(height: 12),
+              _GeminiExplanationCard(explanation: explanation),
+            ],
             const SizedBox(height: 22),
             if (_analysis == null) ...<Widget>[
               Text(
@@ -348,6 +358,8 @@ class _AiReportScreenState extends State<AiReportScreen> {
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
+              const Text('SmartSol cloud analysis'),
+              const SizedBox(height: 8),
               _MessageCard(
                 title:
                     'Status: ${reportStatusLabel(_analysis!.assessmentStatus)}',
@@ -357,7 +369,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
               ..._analysis!.observations.map(
                 (item) => _MessageCard(
                   title: reportObservationTitle(item.kind),
-                  message: item.message,
+                  message: useWalkingReportZoneLabels(item.message),
                 ),
               ),
               if (uniqueReportMessages(_analysis!.limitations).isNotEmpty)
@@ -380,8 +392,6 @@ class _AiReportScreenState extends State<AiReportScreen> {
               ..._analysis!.safeNextSteps.map(
                 (item) => _MessageCard(title: 'Safe next step', message: item),
               ),
-              if (_geminiExplanation case final explanation?)
-                _GeminiExplanationCard(explanation: explanation),
             ],
             const SizedBox(height: 8),
             _SectionCard(
@@ -405,7 +415,7 @@ class _AiReportScreenState extends State<AiReportScreen> {
                       'Engine: SmartSol rule engine (available with or without Gemini). No trained ML model is available.\n'
                       '${widget.session.metrics.sampleCount} frames • ${widget.session.metrics.gaitAnalysis.cycleCount} candidate loading cycles\n'
                       '${_analysis == null ? "" : "Source: ${_analysis!.dataSource.replaceAll('_', ' ')}\nProvenance: ${_analysis!.provenance}\nModel status: ${_analysis!.modelStatus.replaceAll('_', ' ')}\n"}'
-                      'Values: simulated kPa (demo scale: 100 index points = 400 kPa); no physical calibration is applied.',
+                      '${widget.session.isSimulated ? "Values: simulated kPa (100 index points = 400 demo kPa)." : "Values: normalized load index out of 100. No pressure calibration."}',
                     ),
                   ),
                 ],
@@ -497,6 +507,49 @@ class _GeminiExplanationCard extends StatelessWidget {
 
   final BackendGeminiExplanation explanation;
 
+  Future<void> _saveExplanation(BuildContext context) async {
+    Directory? temporary;
+    try {
+      temporary = await Directory.systemTemp.createTemp('smartsol_report_');
+      final report = [
+        'SmartSol | Saved Gemini explanation',
+        'Model: ${explanation.model}',
+        'Educational report for a simulated walking session.',
+        explanation.reportTitle,
+        explanation.sessionSummary,
+        ...explanation.keyObservations,
+        explanation.baselineExplanation,
+        ...explanation.metricExplanations,
+        explanation.dataQualityExplanation,
+        ...explanation.safeNextSteps,
+        explanation.professionalAssessmentGuidance,
+        ...explanation.limitations,
+      ].map(useWalkingReportZoneLabels).join('\n\n');
+      final file = await File('${temporary.path}/report.txt').writeAsString(report);
+      final result = await const SessionExportService().saveFileToDevice(
+        file: file,
+        suggestedName: 'SmartSol-Gemini-explanation.txt',
+        mimeType: 'text/plain',
+      );
+      if (!context.mounted || result.isCancelled) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(result.isSaved ? 'Explanation saved for offline viewing.' : 'Could not save the explanation.'),
+      ));
+    } on FileSystemException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not write the explanation.')));
+      }
+    } finally {
+      if (temporary != null) {
+        try {
+          await temporary.delete(recursive: true);
+        } on FileSystemException {
+          // Android can clear app temporary files independently.
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _SectionCard(
     title: 'Gemini-generated explanation',
@@ -511,27 +564,38 @@ class _GeminiExplanationCard extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          explanation.reportTitle,
+          useWalkingReportZoneLabels(explanation.reportTitle),
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
-        Text(explanation.sessionSummary),
+        Text(useWalkingReportZoneLabels(explanation.sessionSummary)),
         const SizedBox(height: 10),
         const Text(
           'Key observations',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
-        ...explanation.keyObservations.map((item) => Text('• $item')),
+        ...explanation.keyObservations.map(
+          (item) => Text('• ${useWalkingReportZoneLabels(item)}'),
+        ),
         const SizedBox(height: 10),
-        Text(explanation.baselineExplanation),
+        Text(useWalkingReportZoneLabels(explanation.baselineExplanation)),
         const SizedBox(height: 10),
-        Text(explanation.dataQualityExplanation),
+        Text(useWalkingReportZoneLabels(explanation.dataQualityExplanation)),
         const SizedBox(height: 10),
-        Text(explanation.professionalAssessmentGuidance),
+        Text(
+          useWalkingReportZoneLabels(
+            explanation.professionalAssessmentGuidance,
+          ),
+        ),
         const SizedBox(height: 10),
         Text(
           'Gemini model: ${explanation.model}',
           style: const TextStyle(fontSize: 12),
+        ),
+        TextButton.icon(
+          onPressed: () => _saveExplanation(context),
+          icon: const Icon(Icons.download_outlined),
+          label: const Text('Save explanation for offline viewing'),
         ),
       ],
     ),

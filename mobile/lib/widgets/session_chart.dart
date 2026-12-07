@@ -90,8 +90,10 @@ class _SessionChartPainter extends CustomPainter {
         ..style = PaintingStyle.stroke,
     );
 
-    // Plot is in stored 0–100 indices; the axis shows the demo kPa scale.
-    final labels = <String>['400', '300', '200', '100', '0'];
+    // Plot is in stored indices. Only simulated frames use the demo scale.
+    final labels = frames.every((frame) => frame.isSimulated)
+        ? const ['400', '300', '200', '100', '0']
+        : const ['100', '75', '50', '25', '0'];
     for (var index = 0; index < labels.length; index++) {
       final text = TextPainter(
         text: TextSpan(
